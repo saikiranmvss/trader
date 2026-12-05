@@ -11,7 +11,7 @@ export function Card({
     <section className={clsx('card overflow-hidden', className)}>
       {(title || action) && (
         <div className="card-hd">
-          {title ? <h3 className="m-0 min-w-0 break-words">{title}</h3> : <span />}
+          {title ? <h3 className="min-w-0 break-words">{title}</h3> : <span />}
           {action ? <div className="shrink-0 max-w-full">{action}</div> : null}
         </div>
       )}
@@ -72,11 +72,11 @@ export function Stat({
   tone?: 'up' | 'down'
 }) {
   return (
-    <div className="rounded-xl border px-3 py-2.5" style={{ borderColor: 'var(--border)', background: 'var(--surface-2)' }}>
-      <div className="text-[10px] font-semibold uppercase tracking-[0.08em]" style={{ color: 'var(--text-soft)' }}>
+    <div>
+      <div className="text-[13px]" style={{ color: 'var(--text-soft)' }}>
         {label}
       </div>
-      <div className={clsx('mono mt-1 text-base font-semibold', tone === 'up' && 'up', tone === 'down' && 'down')}>
+      <div className={clsx('mono mt-1 text-[17px] font-medium tracking-tight', tone === 'up' && 'up', tone === 'down' && 'down')}>
         {value}
       </div>
     </div>
@@ -94,19 +94,19 @@ export function Segmented<T extends string>({
 }) {
   return (
     <div
-      className="inline-flex rounded-full p-1"
-      style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}
+      className="inline-flex rounded-full p-[3px]"
+      style={{ background: 'var(--surface-2)' }}
     >
       {options.map((o) => (
         <button
           key={o.id}
           type="button"
           onClick={() => onChange(o.id)}
-          className="rounded-full px-3.5 py-1.5 text-xs font-semibold transition"
+          className="rounded-full px-3.5 py-1.5 text-[13px] font-medium transition"
           style={{
-            background: value === o.id ? 'linear-gradient(180deg, var(--accent-strong), var(--accent))' : 'transparent',
-            color: value === o.id ? '#042f2e' : 'var(--text-muted)',
-            boxShadow: value === o.id ? '0 6px 14px rgba(15,118,110,0.25)' : 'none',
+            background: value === o.id ? 'var(--surface)' : 'transparent',
+            color: value === o.id ? 'var(--text)' : 'var(--text-muted)',
+            boxShadow: value === o.id ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
           }}
         >
           {o.label}

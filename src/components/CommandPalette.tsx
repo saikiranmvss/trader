@@ -46,15 +46,15 @@ export function CommandPalette() {
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-start justify-center bg-black/55 p-4 pt-[12vh] backdrop-blur-sm"
+      className="fixed inset-0 z-[70] flex items-start justify-center bg-black/30 p-4 pt-[14vh] backdrop-blur-[8px]"
       onClick={() => setCommandOpen(false)}
     >
-      <div className="card w-full max-w-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="border-b p-3" style={{ borderColor: 'var(--border)' }}>
+      <div className="card w-full max-w-xl overflow-hidden shadow-[var(--shadow-lg)]" onClick={(e) => e.stopPropagation()}>
+        <div className="p-3" style={{ borderBottom: '1px solid var(--border)' }}>
           <input
             autoFocus
-            className="field border-0 !shadow-none focus:!shadow-none"
-            placeholder="Jump to symbol, page, action…"
+            className="field border-0 !shadow-none focus:!shadow-none bg-transparent"
+            placeholder="Search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -64,7 +64,7 @@ export function CommandPalette() {
             <button
               key={r.label}
               type="button"
-              className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[var(--surface-2)]"
+              className="flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-[15px] hover:bg-[var(--surface-2)]"
               onClick={() => {
                 if (r.type === 'symbol') setSelectedSymbol(r.label)
                 navigate(r.path)
@@ -73,11 +73,11 @@ export function CommandPalette() {
               }}
             >
               <span className="font-medium">{r.label}</span>
-              <span className="chip">{r.type}</span>
+              <span className="text-[12px]" style={{ color: 'var(--text-soft)' }}>{r.type}</span>
             </button>
           ))}
         </div>
-        <div className="flex justify-end border-t p-2" style={{ borderColor: 'var(--border)' }}>
+        <div className="flex justify-end p-2" style={{ borderTop: '1px solid var(--border)' }}>
           <Button variant="ghost" onClick={() => setCommandOpen(false)}>
             Close
           </Button>

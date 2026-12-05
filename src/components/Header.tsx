@@ -38,73 +38,54 @@ export function Header() {
 
   return (
     <header className="shell-header sticky top-0 z-30" style={{ background: 'var(--header)' }}>
-      <div className="flex h-[58px] items-center gap-2 px-2.5 sm:px-4">
+      <div className="mx-auto flex h-12 max-w-[1600px] items-center gap-3 px-3 sm:h-14 sm:px-5">
         <Button
           variant="ghost"
           className="!px-2 md:hidden shrink-0"
           onClick={toggleMobileMenu}
           aria-label="Open menu"
         >
-          <Menu size={22} />
+          <Menu size={20} strokeWidth={1.75} />
         </Button>
 
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="brand-mark hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-xl text-[11px] font-bold text-white">
-            TR
-          </span>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold tracking-wide">
-              <span className="md:hidden">TRADER</span>
-              <span className="hidden md:inline">{titles[location.pathname] ?? 'TRADER'}</span>
-            </div>
-            <div className="hidden text-[10px] uppercase tracking-[0.14em] sm:block" style={{ color: 'var(--text-soft)' }}>
-              Terminal
-            </div>
+        <div className="min-w-0 shrink-0">
+          <div className="truncate text-[15px] font-semibold tracking-tight sm:text-[17px]">
+            <span className="md:hidden">TRADER</span>
+            <span className="hidden md:inline">{titles[location.pathname] ?? 'TRADER'}</span>
           </div>
         </div>
 
         <button
           type="button"
           onClick={() => setCommandOpen(true)}
-          className="search-pill flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-sm sm:max-w-md lg:max-w-xl"
-          style={{ color: 'var(--text-muted)' }}
+          className="search-pill flex min-w-0 flex-1 items-center gap-2 px-3.5 py-2 text-left text-[14px] sm:max-w-md"
+          style={{ color: 'var(--text-soft)' }}
         >
-          <Search size={16} className="shrink-0 opacity-70" />
-          <span className="truncate">Search symbols, news, actions…</span>
-          <kbd
-            className="ml-auto hidden rounded-md border px-1.5 py-0.5 text-[10px] font-semibold lg:inline"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-soft)' }}
-          >
-            ⌘K
-          </kbd>
+          <Search size={16} strokeWidth={1.75} />
+          <span className="truncate">Search</span>
         </button>
 
-        <div className="hidden items-center gap-2 md:flex">
-          <Chip tone={session.open ? 'ok' : 'default'}>
-            <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: 'currentColor' }} />
-            {session.label}
-          </Chip>
-          <span className="mono text-[11px]" style={{ color: 'var(--text-soft)' }}>
-            {clock} IST
+        <div className="hidden items-center gap-2 lg:flex">
+          <Chip tone={session.open ? 'ok' : 'default'}>{session.open ? 'Market open' : session.label}</Chip>
+          <span className="mono text-[12px]" style={{ color: 'var(--text-soft)' }}>
+            {clock}
           </span>
         </div>
 
-        <Button
-          variant="ghost"
-          className="!px-1.5 shrink-0"
+        <button
+          type="button"
+          className="chip shrink-0"
           onClick={() => setTradeMode(tradeMode === 'paper' ? 'live' : 'paper')}
         >
-          <Chip tone={tradeMode === 'paper' ? 'accent' : 'danger'}>
-            {tradeMode === 'paper' ? 'PAPER' : 'LIVE'}
-          </Chip>
-        </Button>
+          {tradeMode === 'paper' ? 'Paper' : 'Live'}
+        </button>
 
-        <Chip tone={connected ? 'ok' : 'danger'} className="hidden sm:inline-flex shrink-0">
-          {connected ? 'Angel' : 'Offline'}
+        <Chip tone={connected ? 'ok' : 'danger'} className="hidden sm:inline-flex">
+          {connected ? 'Connected' : 'Offline'}
         </Chip>
 
         <Button variant="ghost" className="!px-2 shrink-0" onClick={toggleTheme} aria-label="Toggle theme">
-          {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          {theme === 'dark' ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}
         </Button>
       </div>
     </header>

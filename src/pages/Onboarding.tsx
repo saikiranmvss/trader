@@ -101,18 +101,14 @@ export function Onboarding() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <div className="card overflow-hidden p-5 sm:p-7">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="brand-mark inline-flex h-10 w-10 items-center justify-center rounded-2xl text-xs font-bold text-white">
-            TR
-          </span>
-          <Chip tone="accent">Live setup</Chip>
-        </div>
-        <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">TRADER</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          Connect Angel One with client code, PIN and TOTP. Markets, portfolio and news load live after login.
+      <div className="card p-6 sm:p-10">
+        <Chip tone="accent">Setup</Chip>
+        <h1 className="display-title mt-5">TRADER</h1>
+        <p className="section-copy mt-3">
+          Connect Angel One with your client code, PIN and TOTP. After that, markets and portfolio load live.
         </p>
       </div>
+
 
 
       <div className="grid gap-4 lg:grid-cols-2">

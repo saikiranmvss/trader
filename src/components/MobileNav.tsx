@@ -15,23 +15,13 @@ export function MobileNav() {
           end={to === '/'}
           className={({ isActive }) =>
             clsx(
-              'relative flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] font-semibold min-h-[58px] tracking-wide',
-              isActive ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]',
+              'flex flex-col items-center justify-center gap-1 py-2 min-h-[54px] text-[10px] font-medium',
+              isActive ? 'text-[var(--accent)]' : 'text-[var(--text-soft)]',
             )
           }
         >
-          {({ isActive }) => (
-            <>
-              {isActive && (
-                <span
-                  className="absolute top-1 h-1 w-8 rounded-full"
-                  style={{ background: 'linear-gradient(90deg, var(--accent), var(--accent-strong))' }}
-                />
-              )}
-              <Icon size={20} strokeWidth={isActive ? 2.4 : 2} />
-              <span className="leading-none">{label}</span>
-            </>
-          )}
+          <Icon size={20} strokeWidth={1.75} />
+          <span>{label}</span>
         </NavLink>
       ))}
     </nav>
