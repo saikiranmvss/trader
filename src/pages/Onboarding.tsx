@@ -101,13 +101,19 @@ export function Onboarding() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <div className="card p-5">
-        <Chip tone="accent">Live setup</Chip>
-        <h1 className="mt-3 text-2xl font-bold">Connect Angel One</h1>
-        <p className="mt-1 max-w-2xl text-sm" style={{ color: 'var(--text-muted)' }}>
-          Real SmartAPI login (client code + PIN + TOTP). No dummy market data after connect.
+      <div className="card overflow-hidden p-5 sm:p-7">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="brand-mark inline-flex h-10 w-10 items-center justify-center rounded-2xl text-xs font-bold text-white">
+            TR
+          </span>
+          <Chip tone="accent">Live setup</Chip>
+        </div>
+        <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">TRADER</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          Connect Angel One with client code, PIN and TOTP. Markets, portfolio and news load live after login.
         </p>
       </div>
+
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="1. Angel One login" action={<Chip tone={connected ? 'ok' : 'default'}>{connected ? 'Live' : 'Required'}</Chip>}>

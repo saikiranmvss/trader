@@ -33,8 +33,9 @@ export function CommandPalette() {
 
   const results = useMemo(() => {
     const query = q.trim().toLowerCase()
-    const syms = INSTRUMENTS.filter((s) => !query || s.symbol.toLowerCase().includes(query) || s.name.toLowerCase().includes(query))
-      .map((s) => ({ type: 'symbol' as const, label: s.symbol, path: '/markets' }))
+    const syms = INSTRUMENTS.filter(
+      (s) => !query || s.symbol.toLowerCase().includes(query) || s.name.toLowerCase().includes(query),
+    ).map((s) => ({ type: 'symbol' as const, label: s.symbol, path: '/markets' }))
     const rts = routes
       .filter((r) => !query || r.label.toLowerCase().includes(query))
       .map((r) => ({ type: 'route' as const, label: r.label, path: r.path }))
@@ -44,12 +45,15 @@ export function CommandPalette() {
   if (!commandOpen) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh]" onClick={() => setCommandOpen(false)}>
+    <div
+      className="fixed inset-0 z-[70] flex items-start justify-center bg-black/55 p-4 pt-[12vh] backdrop-blur-sm"
+      onClick={() => setCommandOpen(false)}
+    >
       <div className="card w-full max-w-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="border-b p-3" style={{ borderColor: 'var(--border)' }}>
           <input
             autoFocus
-            className="field border-0 shadow-none focus:!shadow-none"
+            className="field border-0 !shadow-none focus:!shadow-none"
             placeholder="Jump to symbol, page, action…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -60,7 +64,7 @@ export function CommandPalette() {
             <button
               key={r.label}
               type="button"
-              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--surface-2)]"
+              className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[var(--surface-2)]"
               onClick={() => {
                 if (r.type === 'symbol') setSelectedSymbol(r.label)
                 navigate(r.path)
@@ -68,13 +72,15 @@ export function CommandPalette() {
                 setQ('')
               }}
             >
-              <span>{r.label}</span>
-              <span className="text-xs" style={{ color: 'var(--text-soft)' }}>{r.type}</span>
+              <span className="font-medium">{r.label}</span>
+              <span className="chip">{r.type}</span>
             </button>
           ))}
         </div>
         <div className="flex justify-end border-t p-2" style={{ borderColor: 'var(--border)' }}>
-          <Button variant="ghost" onClick={() => setCommandOpen(false)}>Close</Button>
+          <Button variant="ghost" onClick={() => setCommandOpen(false)}>
+            Close
+          </Button>
         </div>
       </div>
     </div>

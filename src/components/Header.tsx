@@ -37,11 +37,8 @@ export function Header() {
   }, [])
 
   return (
-    <header
-      className="sticky top-0 z-30 border-b"
-      style={{ background: 'var(--header)', borderColor: 'var(--border)' }}
-    >
-      <div className="flex h-14 items-center gap-2 px-2 sm:px-3 md:px-4">
+    <header className="shell-header sticky top-0 z-30" style={{ background: 'var(--header)' }}>
+      <div className="flex h-[58px] items-center gap-2 px-2.5 sm:px-4">
         <Button
           variant="ghost"
           className="!px-2 md:hidden shrink-0"
@@ -51,35 +48,51 @@ export function Header() {
           <Menu size={22} />
         </Button>
 
-        <div className="min-w-0 shrink text-sm font-semibold truncate md:min-w-[120px]">
-          <span className="md:hidden">TRADER</span>
-          <span className="hidden md:inline">{titles[location.pathname] ?? 'TRADER'}</span>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="brand-mark hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-xl text-[11px] font-bold text-white">
+            TR
+          </span>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold tracking-wide">
+              <span className="md:hidden">TRADER</span>
+              <span className="hidden md:inline">{titles[location.pathname] ?? 'TRADER'}</span>
+            </div>
+            <div className="hidden text-[10px] uppercase tracking-[0.14em] sm:block" style={{ color: 'var(--text-soft)' }}>
+              Terminal
+            </div>
+          </div>
         </div>
 
         <button
           type="button"
           onClick={() => setCommandOpen(true)}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-sm sm:max-w-xl"
-          style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--text-muted)' }}
+          className="search-pill flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-sm sm:max-w-md lg:max-w-xl"
+          style={{ color: 'var(--text-muted)' }}
         >
-          <Search size={16} className="shrink-0" />
-          <span className="truncate">Search…</span>
+          <Search size={16} className="shrink-0 opacity-70" />
+          <span className="truncate">Search symbols, news, actions…</span>
+          <kbd
+            className="ml-auto hidden rounded-md border px-1.5 py-0.5 text-[10px] font-semibold lg:inline"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-soft)' }}
+          >
+            ⌘K
+          </kbd>
         </button>
 
-        <Chip tone={session.open ? 'ok' : 'default'} className="hidden xs:inline-flex sm:inline-flex shrink-0">
-          <span className="hidden sm:inline">{session.open ? 'Open' : 'Closed'}</span>
-          <span className="sm:hidden">{session.open ? 'On' : 'Off'}</span>
-        </Chip>
-
-        <div className="hidden lg:block mono text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>
-          {clock} IST
+        <div className="hidden items-center gap-2 md:flex">
+          <Chip tone={session.open ? 'ok' : 'default'}>
+            <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: 'currentColor' }} />
+            {session.label}
+          </Chip>
+          <span className="mono text-[11px]" style={{ color: 'var(--text-soft)' }}>
+            {clock} IST
+          </span>
         </div>
 
         <Button
           variant="ghost"
-          className="!px-1.5 sm:!px-2 shrink-0"
+          className="!px-1.5 shrink-0"
           onClick={() => setTradeMode(tradeMode === 'paper' ? 'live' : 'paper')}
-          title="Toggle paper/live"
         >
           <Chip tone={tradeMode === 'paper' ? 'accent' : 'danger'}>
             {tradeMode === 'paper' ? 'PAPER' : 'LIVE'}
@@ -87,7 +100,7 @@ export function Header() {
         </Button>
 
         <Chip tone={connected ? 'ok' : 'danger'} className="hidden sm:inline-flex shrink-0">
-          {connected ? 'Live' : 'Off'}
+          {connected ? 'Angel' : 'Offline'}
         </Chip>
 
         <Button variant="ghost" className="!px-2 shrink-0" onClick={toggleTheme} aria-label="Toggle theme">

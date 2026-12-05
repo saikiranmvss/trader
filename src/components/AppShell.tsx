@@ -77,11 +77,11 @@ export function AppShell() {
   }
 
   return (
-    <div className="flex min-h-dvh max-w-[100vw] overflow-x-hidden">
+    <div className="app-shell flex">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
-        <main className="flex-1 overflow-x-hidden overflow-y-auto p-2.5 sm:p-3 md:p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-4">
+        <main className="flex-1 overflow-x-hidden overflow-y-auto p-2.5 sm:p-3 md:p-4 lg:p-5 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-5">
           <Outlet />
         </main>
       </div>
@@ -91,4 +91,5 @@ export function AppShell() {
     </div>
   )
 }
+
 

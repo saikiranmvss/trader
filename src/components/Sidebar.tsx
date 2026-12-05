@@ -5,19 +5,22 @@ import { navItems } from '@/nav'
 export function Sidebar() {
   return (
     <aside
-      className="hidden md:flex w-[88px] xl:w-[200px] shrink-0 flex-col border-r"
-      style={{ background: 'var(--sidebar)', borderColor: 'var(--border)' }}
+      className="shell-sidebar hidden md:flex w-[92px] xl:w-[220px] shrink-0 flex-col"
+      style={{ background: 'var(--sidebar)' }}
     >
-      <div className="flex h-14 items-center gap-2 px-4 font-bold tracking-wide">
-        <span
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-white text-xs"
-          style={{ background: 'var(--accent)' }}
-        >
+      <div className="flex h-[58px] items-center gap-3 px-4">
+        <span className="brand-mark inline-flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold text-white">
           TR
         </span>
-        <span className="hidden xl:inline">TRADER</span>
+        <div className="hidden xl:block">
+          <div className="text-sm font-bold tracking-[0.08em]">TRADER</div>
+          <div className="text-[10px] uppercase tracking-[0.16em]" style={{ color: 'var(--text-soft)' }}>
+            Pro desk
+          </div>
+        </div>
       </div>
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
+
+      <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 pb-4">
         {navItems.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
@@ -25,7 +28,7 @@ export function Sidebar() {
             end={to === '/'}
             className={({ isActive }) =>
               clsx(
-                'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
+                'nav-link flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition',
                 isActive ? 'text-[var(--accent)]' : 'text-[var(--text-muted)] hover:bg-[var(--surface-2)]',
               )
             }
@@ -33,13 +36,13 @@ export function Sidebar() {
               isActive
                 ? {
                     background: 'var(--accent-bg)',
-                    boxShadow: 'inset 3px 0 0 var(--accent)',
+                    boxShadow: 'inset 3px 0 0 var(--accent), 0 8px 18px rgba(0,0,0,0.08)',
                   }
                 : undefined
             }
           >
-            <Icon size={18} />
-            <span className="hidden xl:inline">{label}</span>
+            <Icon size={18} strokeWidth={2.1} />
+            <span className="hidden xl:inline tracking-wide">{label}</span>
           </NavLink>
         ))}
       </nav>

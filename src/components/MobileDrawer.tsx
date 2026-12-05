@@ -3,10 +3,12 @@ import { X } from 'lucide-react'
 import clsx from 'clsx'
 import { navItems } from '@/nav'
 import { useAppStore } from '@/store/appStore'
-import { Button } from './ui'
+import { Button, Chip } from './ui'
+import { useLiveStore } from '@/store/liveStore'
 
 export function MobileDrawer() {
   const { mobileMenuOpen, setMobileMenuOpen, theme, toggleTheme, tradeMode, setTradeMode } = useAppStore()
+  const connected = useLiveStore((s) => s.connected)
 
   if (!mobileMenuOpen) return null
 
@@ -15,33 +17,37 @@ export function MobileDrawer() {
       <button
         type="button"
         aria-label="Close menu overlay"
-        className="absolute inset-0 bg-black/55"
+        className="absolute inset-0 bg-black/60 backdrop-blur-[2px]"
         onClick={() => setMobileMenuOpen(false)}
       />
       <aside
-        className="absolute inset-y-0 left-0 flex w-[min(86vw,320px)] flex-col shadow-2xl"
-        style={{ background: 'var(--sidebar)', borderRight: '1px solid var(--border)' }}
+        className="absolute inset-y-0 left-0 flex w-[min(88vw,340px)] flex-col shadow-2xl"
+        style={{
+          background: 'var(--sidebar)',
+          borderRight: '1px solid var(--border)',
+          backdropFilter: 'blur(20px)',
+        }}
       >
-        <div className="flex h-14 items-center justify-between border-b px-4" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex items-center gap-2 font-bold">
-            <span
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-xs text-white"
-              style={{ background: 'var(--accent)' }}
-            >
+        <div className="flex h-[58px] items-center justify-between border-b px-4" style={{ borderColor: 'var(--border)' }}>
+          <div className="flex items-center gap-2.5 font-bold">
+            <span className="brand-mark inline-flex h-9 w-9 items-center justify-center rounded-xl text-xs text-white">
               TR
             </span>
-            TRADER
+            <div>
+              <div className="tracking-[0.08em]">TRADER</div>
+              <div className="text-[10px] font-medium uppercase tracking-[0.14em]" style={{ color: 'var(--text-soft)' }}>
+                Mobile desk
+              </div>
+            </div>
           </div>
           <Button variant="ghost" className="!px-2" onClick={() => setMobileMenuOpen(false)} aria-label="Close menu">
             <X size={20} />
           </Button>
         </div>
 
-        <div className="flex gap-2 border-b p-3" style={{ borderColor: 'var(--border)' }}>
-          <Button
-            className="flex-1 !text-xs"
-            onClick={() => setTradeMode(tradeMode === 'paper' ? 'live' : 'paper')}
-          >
+        <div className="flex items-center gap-2 border-b p-3" style={{ borderColor: 'var(--border)' }}>
+          <Chip tone={connected ? 'ok' : 'danger'}>{connected ? 'Angel live' : 'Offline'}</Chip>
+          <Button className="flex-1 !text-xs" onClick={() => setTradeMode(tradeMode === 'paper' ? 'live' : 'paper')}>
             {tradeMode === 'paper' ? 'PAPER' : 'LIVE'}
           </Button>
           <Button className="flex-1 !text-xs" onClick={toggleTheme}>
@@ -49,7 +55,7 @@ export function MobileDrawer() {
           </Button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-2 py-2">
+        <nav className="flex-1 overflow-y-auto px-2.5 py-3">
           {navItems.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
@@ -58,7 +64,7 @@ export function MobileDrawer() {
               onClick={() => setMobileMenuOpen(false)}
               className={({ isActive }) =>
                 clsx(
-                  'mb-0.5 flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium',
+                  'nav-link mb-1 flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium',
                   isActive ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]',
                 )
               }
