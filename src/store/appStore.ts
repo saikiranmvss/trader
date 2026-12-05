@@ -21,6 +21,7 @@ type AppState = {
   selectedSymbol: string
   selectedNewsId: string
   commandOpen: boolean
+  mobileMenuOpen: boolean
   risk: RiskLimits
   angelConnected: boolean
   setTheme: (t: Theme) => void
@@ -31,9 +32,12 @@ type AppState = {
   setSelectedSymbol: (s: string) => void
   setSelectedNewsId: (id: string) => void
   setCommandOpen: (v: boolean) => void
+  setMobileMenuOpen: (v: boolean) => void
+  toggleMobileMenu: () => void
   setRisk: (partial: Partial<RiskLimits>) => void
   setAngelConnected: (v: boolean) => void
 }
+
 
 function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle('dark', theme === 'dark')
@@ -49,6 +53,7 @@ export const useAppStore = create<AppState>()(
       selectedSymbol: 'RELIANCE',
       selectedNewsId: '',
       commandOpen: false,
+      mobileMenuOpen: false,
       risk: {
         maxDailyLoss: 10000,
         maxRiskPct: 1,
@@ -72,6 +77,8 @@ export const useAppStore = create<AppState>()(
       setSelectedSymbol: (selectedSymbol) => set({ selectedSymbol }),
       setSelectedNewsId: (selectedNewsId) => set({ selectedNewsId }),
       setCommandOpen: (commandOpen) => set({ commandOpen }),
+      setMobileMenuOpen: (mobileMenuOpen) => set({ mobileMenuOpen }),
+      toggleMobileMenu: () => set({ mobileMenuOpen: !get().mobileMenuOpen }),
       setRisk: (partial) => set({ risk: { ...get().risk, ...partial } }),
       setAngelConnected: (angelConnected) => set({ angelConnected }),
     }),
@@ -86,6 +93,7 @@ export const useAppStore = create<AppState>()(
         angelConnected: s.angelConnected,
         selectedSymbol: s.selectedSymbol,
       }),
+
       onRehydrateStorage: () => (state) => {
         if (state?.theme) applyTheme(state.theme)
       },

@@ -8,17 +8,18 @@ export function Card({
   className,
 }: PropsWithChildren<{ title?: string; action?: ReactNode; className?: string }>) {
   return (
-    <section className={clsx('card', className)}>
+    <section className={clsx('card overflow-hidden', className)}>
       {(title || action) && (
         <div className="card-hd">
-          {title ? <h3 className="m-0 text-sm font-semibold tracking-wide">{title}</h3> : <span />}
-          {action}
+          {title ? <h3 className="m-0 text-sm font-semibold tracking-wide min-w-0 break-words">{title}</h3> : <span />}
+          {action ? <div className="shrink-0 max-w-full">{action}</div> : null}
         </div>
       )}
       <div className="card-bd">{children}</div>
     </section>
   )
 }
+
 
 export function Button({
   variant = 'default',
@@ -45,7 +46,8 @@ export function Button({
 export function Chip({
   children,
   tone = 'default',
-}: PropsWithChildren<{ tone?: 'default' | 'ok' | 'danger' | 'accent' }>) {
+  className,
+}: PropsWithChildren<{ tone?: 'default' | 'ok' | 'danger' | 'accent'; className?: string }>) {
   return (
     <span
       className={clsx(
@@ -53,12 +55,14 @@ export function Chip({
         tone === 'ok' && 'chip-ok',
         tone === 'danger' && 'chip-danger',
         tone === 'accent' && 'chip-accent',
+        className,
       )}
     >
       {children}
     </span>
   )
 }
+
 
 export function Stat({
   label,

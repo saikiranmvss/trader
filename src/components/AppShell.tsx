@@ -8,6 +8,7 @@ import { Sidebar } from './Sidebar'
 import { Header } from './Header'
 import { CommandPalette } from './CommandPalette'
 import { MobileNav } from './MobileNav'
+import { MobileDrawer } from './MobileDrawer'
 
 export function AppShell() {
   const {
@@ -76,16 +77,18 @@ export function AppShell() {
   }
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-dvh max-w-[100vw] overflow-x-hidden">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
-        <main className="flex-1 overflow-auto p-3 md:p-4 pb-24 md:pb-4">
+        <main className="flex-1 overflow-x-hidden overflow-y-auto p-2.5 sm:p-3 md:p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-4">
           <Outlet />
         </main>
       </div>
       <MobileNav />
+      <MobileDrawer />
       <CommandPalette />
     </div>
   )
 }
+
