@@ -1,47 +1,42 @@
-# TRADER
+# TRADER (live)
 
-NSE/BSE terminal: Angel One trading, free news → consequence → trade, Supabase persistence, Cloudflare Pages deploy.
+Roboto UI · Angel One SmartAPI · free RSS news · Supabase · Cloudflare Pages
 
-## Quick start
+**https://trader.cloudteor.com**
+
+## Daily commands
 
 ```bash
-cd D:\wamp64\www\trader
-npm install
+# Terminal 1 — local API (Angel + news)
+npm run dev:api
+
+# Terminal 2 — UI
 npm run dev
-```
 
-Open http://localhost:5173
+# DB schema
+npm run migrate
 
-1. Complete **Onboarding** (Angel fields + risk limits)
-2. Use **Markets / Trade / News / Intelligence / Alerts**
-3. Toggle **Light/Dark** in header
-
-## Env
-
-Copy `.env.example` → `.env`:
-
-```
-VITE_SUPABASE_URL=https://xxx.supabase.co
-VITE_SUPABASE_ANON_KEY=...
-VITE_APP_MODE=paper
-```
-
-Run `supabase/schema.sql` in the Supabase SQL editor.
-
-## Deploy (Cloudflare Pages)
-
-```bash
-npm run build
+# Production
 npm run deploy
 ```
 
-## Stack
+## Onboarding (required for live data)
 
-- React + Vite + Tailwind v4
-- Zustand (theme, risk, paper/live)
-- Supabase (schema ready)
-- Mock live ticks until Angel WebSocket is wired via Worker proxy
+1. API key (SmartAPI app)
+2. Client code
+3. PIN / password
+4. TOTP from authenticator
+5. Risk limits
 
-## Design refs
+## Cloudflare secrets
 
-See `design-refs/` and `PLAN.md` (150 features).
+```bash
+npx wrangler pages secret put ANGEL_API_KEY --project-name=trader
+npx wrangler pages secret put ANGEL_CLIENT_PUBLIC_IP --project-name=trader
+```
+
+Use your registered Angel static IP for `ANGEL_CLIENT_PUBLIC_IP`.
+
+## Note on orders
+
+Angel may reject place/modify/cancel if request egress IP ≠ registered static IP. Quotes, holdings, positions, orders book usually work after login.

@@ -1,10 +1,41 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Card, Segmented, Button, Chip } from '@/components/ui'
 import { useAppStore } from '@/store/appStore'
 import { supabaseConfigured } from '@/lib/supabase'
-import { Link } from 'react-router-dom'
+import { getAngelApiKey } from '@/lib/angel'
+import { pingSupabase, syncSettingsToSupabase } from '@/lib/supabaseSync'
 
 export function Settings() {
-  const { theme, setTheme, density, setDensity, tradeMode, setTradeMode, risk, setRisk, setOnboarded } = useAppStore()
+  const {
+    theme,
+    setTheme,
+    density,
+    setDensity,
+    tradeMode,
+    setTradeMode,
+    risk,
+    setRisk,
+    setOnboarded,
+    angelConnected,
+  } = useAppStore()
+  const [supabaseStatus, setSupabaseStatus] = useState('checking…')
+  const [syncMsg, setSyncMsg] = useState('')
+
+  useEffect(() => {
+    pingSupabase().then((r) => setSupabaseStatus(r.ok ? `OK · ${r.detail}` : `Issue · ${r.detail}`))
+  }, [])
+
+  async function syncNow() {
+    const res = await syncSettingsToSupabase({
+      theme,
+      density,
+      tradeMode,
+      risk,
+      angelConnected,
+    })
+    setSyncMsg(res.ok ? `Synced (${res.userId.slice(0, 8)}…)` : `Sync skipped: ${res.reason}`)
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-3">
@@ -66,13 +97,24 @@ export function Settings() {
         <div className="flex items-center justify-between text-sm">
           <span>Supabase</span>
           <Chip tone={supabaseConfigured ? 'ok' : 'default'}>
-            {supabaseConfigured ? 'Configured' : 'Add VITE_SUPABASE_* to .env'}
+            {supabaseConfigured ? supabaseStatus : 'Not configured'}
           </Chip>
         </div>
         <div className="mt-3 flex items-center justify-between text-sm">
-          <span>Angel One</span>
+          <span>Angel API key in build</span>
+          <Chip tone={getAngelApiKey() ? 'ok' : 'default'}>{getAngelApiKey() ? 'Present' : 'Missing'}</Chip>
+        </div>
+        <div className="mt-3 flex items-center justify-between text-sm">
+          <span>Angel session</span>
           <Link to="/onboarding"><Button variant="ghost">Reconnect</Button></Link>
         </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button variant="primary" onClick={syncNow}>Sync settings to Supabase</Button>
+          {syncMsg && <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{syncMsg}</span>}
+        </div>
+        <p className="mt-2 text-xs" style={{ color: 'var(--text-soft)' }}>
+          For cloud sync: Supabase → Authentication → Providers → enable <strong>Anonymous</strong>.
+        </p>
       </Card>
 
       <Card title="Danger zone">

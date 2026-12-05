@@ -180,6 +180,24 @@ alter table public.workspace_layouts enable row level security;
 alter table public.daily_scores enable row level security;
 alter table public.paper_fills enable row level security;
 
+drop policy if exists "profiles_own" on public.profiles;
+drop policy if exists "settings_own" on public.user_settings;
+drop policy if exists "risk_own" on public.risk_limits;
+drop policy if exists "broker_own" on public.broker_sessions;
+drop policy if exists "watchlists_own" on public.watchlists;
+drop policy if exists "alerts_own" on public.alerts;
+drop policy if exists "automation_own" on public.automation_rules;
+drop policy if exists "audit_own" on public.orders_audit;
+drop policy if exists "journal_own" on public.trade_journal;
+drop policy if exists "packs_own" on public.intelligence_packs;
+drop policy if exists "layouts_own" on public.workspace_layouts;
+drop policy if exists "scores_own" on public.daily_scores;
+drop policy if exists "paper_own" on public.paper_fills;
+drop policy if exists "watchlist_symbols_own" on public.watchlist_symbols;
+drop policy if exists "news_read" on public.news_articles;
+drop policy if exists "news_impacts_read" on public.news_impacts;
+drop policy if exists "macro_read" on public.macro_events;
+
 create policy "profiles_own" on public.profiles for all using (auth.uid() = id) with check (auth.uid() = id);
 create policy "settings_own" on public.user_settings for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "risk_own" on public.risk_limits for all using (auth.uid() = user_id) with check (auth.uid() = user_id);

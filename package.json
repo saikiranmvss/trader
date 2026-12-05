@@ -4,16 +4,20 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "dev:api": "node scripts/dev-api.mjs",
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "vite build",
     "preview": "vite preview",
-    "pages:dev": "npm run build && wrangler pages dev dist",
-    "deploy": "npm run build && wrangler pages deploy dist --project-name=trader"
+    "setup": "node scripts/setup.mjs",
+    "migrate": "node scripts/migrate.mjs",
+    "pages:dev": "npm run build && wrangler pages dev dist --compatibility-date=2025-12-01",
+    "deploy": "npm run build && wrangler pages deploy dist --project-name=trader --branch=main --commit-dirty=true"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.487.0",
+    "pg": "^8.23.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.4.0",
@@ -21,6 +25,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.17",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.12",
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { istNow, marketSession } from '@/lib/format'
 import { useAppStore } from '@/store/appStore'
+import { useLiveStore } from '@/store/liveStore'
 import { Button, Chip } from './ui'
 
 const titles: Record<string, string> = {
@@ -25,10 +26,11 @@ const titles: Record<string, string> = {
 
 export function Header() {
   const location = useLocation()
-  const { theme, toggleTheme, tradeMode, setTradeMode, setCommandOpen, angelConnected } =
-    useAppStore()
+  const { theme, toggleTheme, tradeMode, setTradeMode, setCommandOpen } = useAppStore()
+  const connected = useLiveStore((s) => s.connected)
   const [clock, setClock] = useState(istNow())
   const session = marketSession()
+
 
   useEffect(() => {
     const id = setInterval(() => setClock(istNow()), 1000)
@@ -74,9 +76,10 @@ export function Header() {
         </Chip>
       </Button>
 
-      <Chip tone={angelConnected ? 'ok' : 'default'}>
-        {angelConnected ? 'Angel OK' : 'Angel Off'}
+      <Chip tone={connected ? 'ok' : 'danger'}>
+        {connected ? 'Angel Live' : 'Angel Off'}
       </Chip>
+
 
       <Button variant="ghost" className="!px-2" onClick={toggleTheme} aria-label="Toggle theme">
         {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}

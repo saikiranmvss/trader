@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { quotes } from '@/data/mock'
+import { INSTRUMENTS } from '@/lib/instruments'
 import { useAppStore } from '@/store/appStore'
 import { Button } from './ui'
 
@@ -33,10 +33,10 @@ export function CommandPalette() {
 
   const results = useMemo(() => {
     const query = q.trim().toLowerCase()
-    const syms = quotes
-      .filter((s) => !query || s.symbol.toLowerCase().includes(query))
+    const syms = INSTRUMENTS.filter((s) => !query || s.symbol.toLowerCase().includes(query) || s.name.toLowerCase().includes(query))
       .map((s) => ({ type: 'symbol' as const, label: s.symbol, path: '/markets' }))
-    const rts = routes.filter((r) => !query || r.label.toLowerCase().includes(query))
+    const rts = routes
+      .filter((r) => !query || r.label.toLowerCase().includes(query))
       .map((r) => ({ type: 'route' as const, label: r.label, path: r.path }))
     return [...syms, ...rts].slice(0, 12)
   }, [q])
@@ -45,10 +45,7 @@ export function CommandPalette() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh]" onClick={() => setCommandOpen(false)}>
-      <div
-        className="card w-full max-w-xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="card w-full max-w-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="border-b p-3" style={{ borderColor: 'var(--border)' }}>
           <input
             autoFocus
@@ -75,11 +72,6 @@ export function CommandPalette() {
               <span className="text-xs" style={{ color: 'var(--text-soft)' }}>{r.type}</span>
             </button>
           ))}
-          {!results.length && (
-            <div className="px-3 py-6 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-              No matches
-            </div>
-          )}
         </div>
         <div className="flex justify-end border-t p-2" style={{ borderColor: 'var(--border)' }}>
           <Button variant="ghost" onClick={() => setCommandOpen(false)}>Close</Button>

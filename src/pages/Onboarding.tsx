@@ -1,10 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Chip, Segmented } from '@/components/ui'
+import { getAngelApiKey, saveAngelSession } from '@/lib/angel'
+import { apiLoginAngel, apiProfile } from '@/lib/api'
+import { syncSettingsToSupabase } from '@/lib/supabaseSync'
+import { useLiveStore } from '@/store/liveStore'
 import { useAppStore, type Density } from '@/store/appStore'
 
 export function Onboarding() {
   const navigate = useNavigate()
+  const refreshAll = useLiveStore((s) => s.refreshAll)
   const {
     density,
     setDensity,
@@ -20,8 +25,16 @@ export function Onboarding() {
 
   const [apiKey, setApiKey] = useState('')
   const [clientCode, setClientCode] = useState('')
+  const [password, setPassword] = useState('')
   const [totp, setTotp] = useState('')
   const [connected, setConnected] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState('')
+
+  useEffect(() => {
+    const fromEnv = getAngelApiKey()
+    if (fromEnv) setApiKey(fromEnv)
+  }, [])
 
   const canEnter =
     connected &&
@@ -29,48 +42,95 @@ export function Onboarding() {
     risk.maxRiskPct > 0 &&
     risk.maxPositions > 0
 
+  async function connectAngel() {
+    setBusy(true)
+    setStatus('Logging into Angel One…')
+    const res = await apiLoginAngel({
+      apiKey,
+      clientCode,
+      password,
+      totp,
+    })
+    const payload = res.data as any
+    if (!payload?.status || !payload?.data?.jwtToken) {
+      setBusy(false)
+      setStatus(payload?.message || payload?.errorcode || 'Login failed — check client code, PIN, TOTP, API key, IP whitelist')
+      return
+    }
+
+    const jwt = payload.data.jwtToken
+    let name = clientCode
+    try {
+      const profile = await apiProfile(jwt)
+      name = (profile.data as any)?.data?.name || clientCode
+    } catch {
+      /* profile optional */
+    }
+
+    saveAngelSession({
+      jwtToken: jwt,
+      refreshToken: payload.data.refreshToken,
+      feedToken: payload.data.feedToken,
+      clientCode,
+      connectedAt: new Date().toISOString(),
+      profileName: name,
+    })
+    setConnected(true)
+    setAngelConnected(true)
+    setBusy(false)
+    setStatus(`Live session OK · ${name}`)
+    await refreshAll()
+
+  }
+
+  async function enterPlatform() {
+    setBusy(true)
+    const sync = await syncSettingsToSupabase({
+      theme,
+      density,
+      tradeMode,
+      risk,
+      angelConnected: true,
+      clientCode,
+    })
+    setBusy(false)
+    setStatus(sync.ok ? 'Synced to Supabase' : `Local session ready (${sync.reason})`)
+    setOnboarded(true)
+    navigate('/markets')
+  }
+
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="card p-5">
-        <Chip tone="accent">Setup & Onboarding</Chip>
-        <h1 className="mt-3 text-2xl font-bold">Welcome to TRADER</h1>
+        <Chip tone="accent">Live setup</Chip>
+        <h1 className="mt-3 text-2xl font-bold">Connect Angel One</h1>
         <p className="mt-1 max-w-2xl text-sm" style={{ color: 'var(--text-muted)' }}>
-          Connect Angel One, set risk limits, pick a workspace density, then enter the terminal.
-          Live trading stays blocked until risk limits are set.
+          Real SmartAPI login (client code + PIN + TOTP). No dummy market data after connect.
         </p>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="1. Connect Angel One" action={<Chip tone={connected ? 'ok' : 'default'}>{connected ? 'Connected' : 'Required'}</Chip>}>
+        <Card title="1. Angel One login" action={<Chip tone={connected ? 'ok' : 'default'}>{connected ? 'Live' : 'Required'}</Chip>}>
           <div className="space-y-3">
             <label className="block text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>API Key</label>
-            <input className="field" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="SmartAPI key" />
+            <input className="field" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
             <label className="block text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Client Code</label>
-            <input className="field" value={clientCode} onChange={(e) => setClientCode(e.target.value)} placeholder="Client code" />
+            <input className="field" value={clientCode} onChange={(e) => setClientCode(e.target.value)} />
+            <label className="block text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>PIN / Password</label>
+            <input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
             <label className="block text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>TOTP</label>
-            <input className="field" value={totp} onChange={(e) => setTotp(e.target.value)} placeholder="6-digit TOTP" maxLength={6} />
-            <Button
-              variant="primary"
-              onClick={() => {
-                if (!apiKey || !clientCode || totp.length < 6) return
-                setConnected(true)
-                setAngelConnected(true)
-              }}
-            >
-              Connect (local session)
-            </Button>
-            <p className="text-xs" style={{ color: 'var(--text-soft)' }}>
-              Keys stay in your browser/env for now. Wire Supabase + Worker proxy next for production secrets.
-            </p>
+            <input className="field" value={totp} onChange={(e) => setTotp(e.target.value)} maxLength={6} placeholder="Authenticator 6-digit" />
+            <Button variant="primary" disabled={busy} onClick={connectAngel}>Live Connect</Button>
+            {status && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{status}</p>}
           </div>
         </Card>
 
         <Card title="2. Workspace density">
           <div className="grid gap-2">
             {([
-              ['beginner', 'Beginner', 'Simple cards, fewer panels'],
-              ['pro', 'Pro Density', 'Balanced terminal'],
-              ['pit', 'Trading Pit', 'High-density pro layout'],
+              ['beginner', 'Beginner', 'Simple cards'],
+              ['pro', 'Pro Density', 'Balanced'],
+              ['pit', 'Trading Pit', 'High density'],
             ] as [Density, string, string][]).map(([id, label, desc]) => (
               <button
                 key={id}
@@ -89,7 +149,7 @@ export function Onboarding() {
           </div>
         </Card>
 
-        <Card title="3. Trading defaults">
+        <Card title="3. Defaults">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3">
               <span className="text-sm">Mode</span>
@@ -116,42 +176,23 @@ export function Onboarding() {
           </div>
         </Card>
 
-        <Card title="4. Risk limits (required)" action={<Chip tone="danger">Hard gate</Chip>}>
+        <Card title="4. Risk limits" action={<Chip tone="danger">Required</Chip>}>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Max daily loss (₹)</label>
-              <input
-                className="field mt-1"
-                type="number"
-                value={risk.maxDailyLoss}
-                onChange={(e) => setRisk({ maxDailyLoss: Number(e.target.value) })}
-              />
+              <input className="field mt-1" type="number" value={risk.maxDailyLoss} onChange={(e) => setRisk({ maxDailyLoss: Number(e.target.value) })} />
             </div>
             <div>
               <label className="text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Max risk / trade (%)</label>
-              <input
-                className="field mt-1"
-                type="number"
-                value={risk.maxRiskPct}
-                onChange={(e) => setRisk({ maxRiskPct: Number(e.target.value) })}
-              />
+              <input className="field mt-1" type="number" value={risk.maxRiskPct} onChange={(e) => setRisk({ maxRiskPct: Number(e.target.value) })} />
             </div>
             <div>
               <label className="text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Max open positions</label>
-              <input
-                className="field mt-1"
-                type="number"
-                value={risk.maxPositions}
-                onChange={(e) => setRisk({ maxPositions: Number(e.target.value) })}
-              />
+              <input className="field mt-1" type="number" value={risk.maxPositions} onChange={(e) => setRisk({ maxPositions: Number(e.target.value) })} />
             </div>
             <div className="flex items-end">
               <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={risk.strictStopLoss}
-                  onChange={(e) => setRisk({ strictStopLoss: e.target.checked })}
-                />
+                <input type="checkbox" checked={risk.strictStopLoss} onChange={(e) => setRisk({ strictStopLoss: e.target.checked })} />
                 Stop-loss strict mode
               </label>
             </div>
@@ -161,16 +202,9 @@ export function Onboarding() {
 
       <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
-          {canEnter ? 'Readiness complete — enter the platform.' : 'Complete Angel connect + risk limits to continue.'}
+          {canEnter ? 'Live session ready.' : 'Connect Angel + set risk limits.'}
         </div>
-        <Button
-          variant="primary"
-          disabled={!canEnter}
-          onClick={() => {
-            setOnboarded(true)
-            navigate('/markets')
-          }}
-        >
+        <Button variant="primary" disabled={!canEnter || busy} onClick={enterPlatform}>
           Enter Platform →
         </Button>
       </div>

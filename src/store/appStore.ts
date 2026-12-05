@@ -1,6 +1,5 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { quotes, type Quote } from '@/data/mock'
 
 export type Density = 'beginner' | 'pro' | 'pit'
 export type Theme = 'light' | 'dark'
@@ -24,7 +23,6 @@ type AppState = {
   commandOpen: boolean
   risk: RiskLimits
   angelConnected: boolean
-  quotes: Quote[]
   setTheme: (t: Theme) => void
   toggleTheme: () => void
   setDensity: (d: Density) => void
@@ -35,12 +33,10 @@ type AppState = {
   setCommandOpen: (v: boolean) => void
   setRisk: (partial: Partial<RiskLimits>) => void
   setAngelConnected: (v: boolean) => void
-  bumpQuotes: () => void
 }
 
 function applyTheme(theme: Theme) {
-  const root = document.documentElement
-  root.classList.toggle('dark', theme === 'dark')
+  document.documentElement.classList.toggle('dark', theme === 'dark')
 }
 
 export const useAppStore = create<AppState>()(
@@ -51,7 +47,7 @@ export const useAppStore = create<AppState>()(
       tradeMode: 'paper',
       onboarded: false,
       selectedSymbol: 'RELIANCE',
-      selectedNewsId: 'n1',
+      selectedNewsId: '',
       commandOpen: false,
       risk: {
         maxDailyLoss: 10000,
@@ -61,7 +57,6 @@ export const useAppStore = create<AppState>()(
         killSwitch: false,
       },
       angelConnected: false,
-      quotes: quotes,
       setTheme: (theme) => {
         applyTheme(theme)
         set({ theme })
@@ -79,23 +74,6 @@ export const useAppStore = create<AppState>()(
       setCommandOpen: (commandOpen) => set({ commandOpen }),
       setRisk: (partial) => set({ risk: { ...get().risk, ...partial } }),
       setAngelConnected: (angelConnected) => set({ angelConnected }),
-      bumpQuotes: () =>
-        set({
-          quotes: get().quotes.map((q) => {
-            const delta = (Math.random() - 0.48) * (q.ltp * 0.0008)
-            const ltp = Math.max(1, q.ltp + delta)
-            const change = ltp - q.prevClose
-            const changePct = (change / q.prevClose) * 100
-            return {
-              ...q,
-              ltp: Number(ltp.toFixed(2)),
-              change: Number(change.toFixed(2)),
-              changePct: Number(changePct.toFixed(2)),
-              bid: Number((ltp - 0.25).toFixed(2)),
-              ask: Number((ltp + 0.25).toFixed(2)),
-            }
-          }),
-        }),
     }),
     {
       name: 'trader-app',
