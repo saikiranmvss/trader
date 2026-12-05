@@ -33,7 +33,8 @@ export function MobileDrawer() {
             <span className="brand-mark inline-flex h-8 w-8 items-center justify-center rounded-full text-[11px] font-semibold">
               Tr
             </span>
-            <span className="text-[17px] font-semibold tracking-tight">TRADER</span>
+            <span className="ty-headline">TRADER</span>
+
           </div>
           <Button variant="ghost" className="!px-2" onClick={() => setMobileMenuOpen(false)} aria-label="Close menu">
             <X size={20} strokeWidth={1.75} />
@@ -59,10 +60,11 @@ export function MobileDrawer() {
               onClick={() => setMobileMenuOpen(false)}
               className={({ isActive }) =>
                 clsx(
-                  'nav-link mb-0.5 flex items-center gap-3 px-3 py-3 text-[15px] font-medium',
+                  'nav-link mb-0.5 flex items-center gap-3 px-3 py-3 font-medium',
                   isActive ? 'text-[var(--text)]' : 'text-[var(--text-muted)]',
                 )
               }
+
               style={({ isActive }) =>
                 isActive ? { background: 'var(--surface-2)' } : undefined
               }

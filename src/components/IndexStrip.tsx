@@ -8,7 +8,7 @@ export function IndexStrip() {
 
   if (!indices.length) {
     return (
-      <div className="card px-4 py-4 text-[14px]" style={{ color: 'var(--text-muted)' }}>
+      <div className="card px-5 py-5 ty-subhead" style={{ color: 'var(--text-muted)' }}>
         {lastError || 'Waiting for live index quotes…'}
       </div>
     )
@@ -19,10 +19,12 @@ export function IndexStrip() {
       <div className="flex min-w-max gap-3">
         {indices.map((i) => (
           <div key={i.symbol} className="ticker-card">
-            <div className="text-[12px] font-medium" style={{ color: 'var(--text-soft)' }}>
+            <div className="ty-caption" style={{ color: 'var(--text-soft)' }}>
               {i.symbol}
             </div>
-            <div className="mono mt-1 text-[19px] font-semibold tracking-tight">{inr(i.ltp)}</div>
+            <div className="mono mt-1 text-[22px] font-semibold tracking-tight" style={{ letterSpacing: '-0.02em' }}>
+              {inr(i.ltp)}
+            </div>
             <div className={clsx('mono mt-1 text-[13px] font-medium', i.changePct >= 0 ? 'up' : 'down')}>
               {signed(i.change)} ({pct(i.changePct)})
             </div>

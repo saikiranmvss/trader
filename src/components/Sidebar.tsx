@@ -13,8 +13,9 @@ export function Sidebar() {
           Tr
         </span>
         <div className="hidden xl:block">
-          <div className="text-[15px] font-semibold tracking-tight">TRADER</div>
+          <div className="ty-headline">TRADER</div>
         </div>
+
       </div>
 
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5 pb-6 xl:px-3">
@@ -25,10 +26,11 @@ export function Sidebar() {
             end={to === '/'}
             className={({ isActive }) =>
               clsx(
-                'nav-link flex items-center gap-3 px-3 py-2.5 text-[14px] font-medium transition',
+                'nav-link flex items-center gap-3 px-3 py-2.5 font-medium transition',
                 isActive ? 'text-[var(--text)]' : 'text-[var(--text-muted)] hover:bg-[var(--surface-2)]',
               )
             }
+
             style={({ isActive }) =>
               isActive
                 ? {

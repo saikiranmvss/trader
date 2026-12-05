@@ -73,14 +73,15 @@ export function Stat({
 }) {
   return (
     <div>
-      <div className="text-[13px]" style={{ color: 'var(--text-soft)' }}>
+      <div className="ty-footnote" style={{ color: 'var(--text-soft)' }}>
         {label}
       </div>
-      <div className={clsx('mono mt-1 text-[17px] font-medium tracking-tight', tone === 'up' && 'up', tone === 'down' && 'down')}>
+      <div className={clsx('mono mt-1 text-[20px] font-semibold tracking-tight', tone === 'up' && 'up', tone === 'down' && 'down')}>
         {value}
       </div>
     </div>
   )
+
 }
 
 export function Segmented<T extends string>({

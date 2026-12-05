@@ -49,7 +49,7 @@ export function Header() {
         </Button>
 
         <div className="min-w-0 shrink-0">
-          <div className="truncate text-[15px] font-semibold tracking-tight sm:text-[17px]">
+          <div className="ty-headline truncate">
             <span className="md:hidden">TRADER</span>
             <span className="hidden md:inline">{titles[location.pathname] ?? 'TRADER'}</span>
           </div>
@@ -58,18 +58,20 @@ export function Header() {
         <button
           type="button"
           onClick={() => setCommandOpen(true)}
-          className="search-pill flex min-w-0 flex-1 items-center gap-2 px-3.5 py-2 text-left text-[14px] sm:max-w-md"
+          className="search-pill flex min-w-0 flex-1 items-center gap-2 px-4 py-2 text-left sm:max-w-md"
           style={{ color: 'var(--text-soft)' }}
         >
-          <Search size={16} strokeWidth={1.75} />
+          <Search size={17} strokeWidth={1.75} />
           <span className="truncate">Search</span>
         </button>
 
+
         <div className="hidden items-center gap-2 lg:flex">
           <Chip tone={session.open ? 'ok' : 'default'}>{session.open ? 'Market open' : session.label}</Chip>
-          <span className="mono text-[12px]" style={{ color: 'var(--text-soft)' }}>
+          <span className="mono ty-caption" style={{ color: 'var(--text-soft)' }}>
             {clock}
           </span>
+
         </div>
 
         <button
