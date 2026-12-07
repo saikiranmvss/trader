@@ -1,4 +1,4 @@
-import { json, preflight } from '../_lib/angel'
+import { preflight } from '../_lib/angel'
 
 type Item = {
   id: string
@@ -7,107 +7,89 @@ type Item = {
   headline: string
   summary: string
   link: string
-  impact: 'Bullish' | 'Bearish' | 'Mixed' | 'Noise'
-  confidence: number
-  entities: string[]
-  sectors: string[]
-  helped: string[]
-  hurt: string[]
-  related: { symbol: string; bias: 'Up' | 'Down' | 'Neutral' }[]
 }
 
 const FEEDS = [
-  { source: 'Moneycontrol', url: 'https://www.moneycontrol.com/rss/latestnews.xml' },
   { source: 'Economic Times', url: 'https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms' },
-  { source: 'Hindu Business', url: 'https://www.thehindubusinessline.com/markets/feeder/default.rss' },
-  { source: 'BBC Business', url: 'https://feeds.bbci.co.uk/news/business/rss.xml' },
-  { source: 'Reuters Business', url: 'https://www.reutersagency.com/feed/?taxonomy=best-topics&post_type=best' },
+  { source: 'Economic Times', url: 'https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms' },
+  { source: 'Economic Times', url: 'https://economictimes.indiatimes.com/markets/stocks/earnings/rssfeeds/2143429.cms' },
+  { source: 'Economic Times', url: 'https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms' },
+  { source: 'Moneycontrol', url: 'https://www.moneycontrol.com/rss/marketreports.xml' },
+  { source: 'Moneycontrol', url: 'https://www.moneycontrol.com/rss/buzzingstocks.xml' },
+  { source: 'Moneycontrol', url: 'https://www.moneycontrol.com/rss/results.xml' },
+  { source: 'Business Line', url: 'https://www.thehindubusinessline.com/markets/feeder/default.rss' },
+  { source: 'Business Line', url: 'https://www.thehindubusinessline.com/companies/feeder/default.rss' },
+  { source: 'Livemint', url: 'https://www.livemint.com/rss/markets' },
+  { source: 'Livemint', url: 'https://www.livemint.com/rss/companies' },
+  { source: 'NDTV Profit', url: 'https://feeds.feedburner.com/ndtvprofit-latest' },
 ]
 
-const SYMBOL_MAP: { re: RegExp; symbol: string; sector: string }[] = [
-  { re: /\breliance\b|\bril\b/i, symbol: 'RELIANCE', sector: 'Energy' },
-  { re: /\bhdfc\s*bank\b/i, symbol: 'HDFCBANK', sector: 'Banking' },
-  { re: /\bicici\s*bank\b/i, symbol: 'ICICIBANK', sector: 'Banking' },
-  { re: /\bsbi\b|\bstate bank\b/i, symbol: 'SBIN', sector: 'Banking' },
-  { re: /\btcs\b|\btata consultancy\b/i, symbol: 'TCS', sector: 'IT' },
-  { re: /\binfosys\b|\binfy\b/i, symbol: 'INFY', sector: 'IT' },
-  { re: /\bitc\b/i, symbol: 'ITC', sector: 'FMCG' },
-  { re: /\bongc\b|\bcrude\b|\boil\b/i, symbol: 'ONGC', sector: 'Energy' },
-  { re: /\brbi\b|\brepo\b|\bbank(ing)?\b/i, symbol: 'HDFCBANK', sector: 'Banking' },
-  { re: /\bnifty\b|\bsensex\b/i, symbol: 'NIFTY', sector: 'Index' },
-]
-
-function strip(html: string) {
-  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  rsquo: '’',
+  lsquo: '‘',
+  rdquo: '”',
+  ldquo: '“',
+  ndash: '–',
+  mdash: '—',
+  hellip: '…',
+  rupee: '₹',
 }
 
-function impactFromText(text: string): { impact: Item['impact']; confidence: number } {
-  const t = text.toLowerCase()
-  const bull = (t.match(/\b(surge|rally|gain|up|rise|bull|rate cut|profit|beat)\b/g) || []).length
-  const bear = (t.match(/\b(fall|drop|crash|down|bear|loss|miss|war|sanction|hike)\b/g) || []).length
-  if (bull > bear + 1) return { impact: 'Bullish', confidence: Math.min(90, 55 + bull * 8) }
-  if (bear > bull + 1) return { impact: 'Bearish', confidence: Math.min(90, 55 + bear * 8) }
-  if (bull || bear) return { impact: 'Mixed', confidence: 50 }
-  return { impact: 'Noise', confidence: 35 }
+function decode(s: string) {
+  return s
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m)
 }
 
-function entitiesFrom(text: string) {
-  const entities: string[] = []
-  const sectors: string[] = []
-  const related: Item['related'] = []
-  for (const row of SYMBOL_MAP) {
-    if (row.re.test(text)) {
-      if (!entities.includes(row.symbol)) entities.push(row.symbol)
-      if (!sectors.includes(row.sector)) sectors.push(row.sector)
-      related.push({
-        symbol: row.symbol,
-        bias: /fall|drop|loss|war|hike/i.test(text)
-          ? 'Down'
-          : /surge|rally|gain|cut|profit/i.test(text)
-            ? 'Up'
-            : 'Neutral',
-      })
-    }
-  }
-  return { entities, sectors, related }
+function clean(raw: string) {
+  const unwrapped = raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  // Feeds often double-encode markup, so decode before stripping tags.
+  return decode(decode(unwrapped).replace(/<[^>]+>/g, ' '))
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function tag(chunk: string, name: string) {
+  const m = chunk.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, 'i'))
+  return m ? clean(m[1]) : ''
 }
 
 function parseRss(xml: string, source: string): Item[] {
   const chunks = xml.split(/<item[\s>]/i).slice(1)
-  return chunks.slice(0, 12).map((chunk, idx) => {
-    const title = strip((chunk.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || 'Untitled')
-    const desc = strip((chunk.match(/<description[^>]*>([\s\S]*?)<\/description>/i) || [])[1] || '')
-    const link = strip((chunk.match(/<link[^>]*>([\s\S]*?)<\/link>/i) || [])[1] || '')
-    const pub = strip((chunk.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) || [])[1] || '')
-    const text = `${title} ${desc}`
-    const { impact, confidence } = impactFromText(text)
-    const mapped = entitiesFrom(text)
-    const helped =
-      impact === 'Bullish' ? mapped.entities.slice(0, 3) : impact === 'Mixed' ? mapped.entities.slice(0, 1) : []
-    const hurt = impact === 'Bearish' ? mapped.entities.slice(0, 3) : []
-    let time = pub
-    try {
-      time = pub
-        ? new Date(pub).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
-        : '--:--'
-    } catch {
-      time = '--:--'
+  return chunks.slice(0, 25).flatMap((chunk) => {
+    let headline = tag(chunk, 'title')
+    if (!headline) return []
+    let src = source
+    // Google News titles end with " - Publisher".
+    if (source === 'Google News') {
+      const pub = tag(chunk, 'source')
+      if (pub) {
+        src = pub
+        headline = headline.replace(new RegExp(`\\s+-\\s+${pub.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), '')
+      }
     }
-    return {
-      id: `${source}-${idx}-${title.slice(0, 24)}`,
-      time,
-      source,
-      headline: title.replace(/^<!\[CDATA\[|\]\]>$/g, ''),
-      summary: desc.slice(0, 280) || title,
-      link,
-      impact,
-      confidence,
-      entities: mapped.entities,
-      sectors: mapped.sectors,
-      helped,
-      hurt,
-      related: mapped.related.slice(0, 4),
-    }
+    const summary = tag(chunk, 'description')
+    let link = tag(chunk, 'link')
+    if (!link) link = (chunk.match(/<link[^>]*href="([^"]+)"/i) || [])[1] || ''
+    const pub = tag(chunk, 'pubDate') || tag(chunk, 'dc:date') || tag(chunk, 'updated')
+    const t = new Date(pub).getTime()
+    return [
+      {
+        id: `${src}-${headline.slice(0, 60)}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        time: Number.isFinite(t) ? new Date(t).toISOString() : new Date().toISOString(),
+        source: src,
+        headline,
+        summary: summary && summary.toLowerCase() !== headline.toLowerCase() && !summary.startsWith(headline) ? summary.slice(0, 400) : '',
+        link,
+      },
+    ]
   })
 }
 
@@ -117,28 +99,42 @@ export const onRequestGet = async () => {
   const settled = await Promise.allSettled(
     FEEDS.map(async (f) => {
       const res = await fetch(f.url, {
-        headers: { 'user-agent': 'TRADER/1.0 (+https://trader.cloudteor.com)' },
-      })
+        headers: {
+          'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36',
+          accept: 'application/rss+xml, application/xml, text/xml, */*',
+        },
+        cf: { cacheTtl: 120, cacheEverything: true },
+      } as RequestInit)
       if (!res.ok) throw new Error(`${f.source} ${res.status}`)
-      const xml = await res.text()
-      return parseRss(xml, f.source)
+      return parseRss(await res.text(), f.source)
     }),
   )
 
+  const seen = new Set<string>()
   const items: Item[] = []
   const errors: string[] = []
   for (const row of settled) {
-    if (row.status === 'fulfilled') items.push(...row.value)
-    else errors.push(String(row.reason))
+    if (row.status === 'rejected') {
+      errors.push(String(row.reason))
+      continue
+    }
+    for (const it of row.value) {
+      const key = it.headline.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 70)
+      if (seen.has(key)) continue
+      seen.add(key)
+      items.push(it)
+    }
   }
 
-  items.sort((a, b) => b.confidence - a.confidence)
+  const dayAgo = Date.now() - 36 * 3600 * 1000
+  const fresh = items.filter((i) => new Date(i.time).getTime() > dayAgo)
+  const list = (fresh.length >= 15 ? fresh : items).sort((a, b) => b.time.localeCompare(a.time)).slice(0, 120)
 
-  return json({
-    status: true,
-    count: items.length,
-    errors,
-    data: items.slice(0, 40),
-    fetchedAt: new Date().toISOString(),
+  return new Response(JSON.stringify({ status: true, count: list.length, errors, data: list, fetchedAt: new Date().toISOString() }), {
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'access-control-allow-origin': '*',
+      'cache-control': 'public, max-age=90',
+    },
   })
 }

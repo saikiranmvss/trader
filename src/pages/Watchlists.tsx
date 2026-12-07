@@ -9,12 +9,17 @@ import { compact, inr } from '@/lib/format'
 import { bySymbol } from '@/lib/instruments'
 import { useQuotesFor } from '@/lib/hooks'
 import { useWatchStore } from '@/store/watchStore'
+import { useLiveStore } from '@/store/liveStore'
+import { SignalChip } from '@/components/signals'
+import { newsFor } from '@/lib/newsIntel'
+import { quoteSignal } from '@/lib/signals'
 
 export function WatchlistsPage() {
   const navigate = useNavigate()
   const { lists, activeId, setActive, createList, renameList, deleteList, add, remove, move } = useWatchStore()
   const list = lists.find((l) => l.id === activeId) ?? lists[0]
   const { quoteMap } = useQuotesFor(list?.symbols ?? [], 5000)
+  const news = useLiveStore((s) => s.news)
   const [dialog, setDialog] = useState<'new' | 'rename' | null>(null)
   const [name, setName] = useState('')
   const [alertFor, setAlertFor] = useState('')
@@ -96,6 +101,7 @@ export function WatchlistsPage() {
                   <th className="num">Change</th>
                   <th className="hidden w-40 lg:table-cell">Day range</th>
                   <th className="num hidden md:table-cell">Volume</th>
+                  <th className="hidden sm:table-cell">Signal</th>
                   <th className="num">Actions</th>
                 </tr>
               </thead>
@@ -114,6 +120,20 @@ export function WatchlistsPage() {
                       <td className="num">{q ? <Change value={q.change} pctValue={q.changePct} /> : '—'}</td>
                       <td className="hidden lg:table-cell">{q ? <RangeBar low={q.low} high={q.high} value={q.ltp} labels={false} /> : null}</td>
                       <td className="num mono hidden md:table-cell">{q ? compact(q.volume) : '—'}</td>
+                      <td className="hidden sm:table-cell">
+                        {q ? (
+                          (() => {
+                            const sig = quoteSignal(q, newsFor(s, news))
+                            return (
+                              <span title={sig.reasons.slice(0, 3).map((r) => r.text).join(' · ')}>
+                                <SignalChip signal={sig} />
+                              </span>
+                            )
+                          })()
+                        ) : (
+                          '—'
+                        )}
+                      </td>
                       <td className="num">
                         <div className="flex items-center justify-end gap-1">
                           <Button size="sm" variant="buy" className="!px-3" onClick={() => navigate(`/trade?side=BUY&symbol=${encodeURIComponent(s)}`)}>

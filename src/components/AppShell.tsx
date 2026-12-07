@@ -31,7 +31,7 @@ export function AppShell() {
   }, [theme])
 
   useEffect(() => {
-    loadInstruments()
+    loadInstruments().then(() => useLiveStore.getState().reanalyzeNews())
     const session = readAngelSession()
     setAngelConnected(Boolean(session?.jwtToken))
     refreshAll()

@@ -11,10 +11,12 @@ import {
 } from '@/lib/api'
 import { jwtFromSession, readAngelSession, saveAngelSession } from '@/lib/angel'
 import { bySymbol } from '@/lib/instruments'
-import type { NewsItem } from '@/types/market'
+import { analyzeNews } from '@/lib/newsIntel'
+import type { NewsItem, RawNews } from '@/types/market'
 import { useAlertStore } from './alertStore'
 import { useAppStore } from './appStore'
-import { paperPositions, usePaperStore } from './paperStore'
+import { isPaperOrderLive, paperPositions, usePaperStore } from './paperStore'
+import { toast } from './toastStore'
 import { useWatchStore } from './watchStore'
 
 export type DepthLevel = { price: number; quantity: number; orders: number }
@@ -60,6 +62,9 @@ type LiveState = {
   trades: any[]
   rms: any | null
   news: NewsItem[]
+  rawNews: RawNews[]
+  newsAt: number
+  reanalyzeNews: () => void
   fetchQuotes: (symbols: string[]) => Promise<LiveQuote[]>
   refreshAll: () => Promise<void>
   refreshQuotes: () => Promise<void>
@@ -121,6 +126,7 @@ function watchSet(state: LiveState) {
   for (const p of state.positions) set.add(stripSeries(p.tradingsymbol))
   for (const h of state.holdings) set.add(stripSeries(h.tradingsymbol))
   for (const p of paperPositions(usePaperStore.getState().fills)) if (p.netQty) set.add(p.symbol)
+  for (const o of usePaperStore.getState().orders) if (isPaperOrderLive(o)) set.add(o.symbol)
   for (const a of useAlertStore.getState().alerts) if (a.active) set.add(a.symbol)
   return [...set]
 }
@@ -162,12 +168,16 @@ export const useLiveStore = create<LiveState>((set, get) => ({
   trades: [],
   rms: null,
   news: [],
+  rawNews: [],
+  newsAt: 0,
 
   refreshNews: async () => {
     const res = await apiNews()
     const rows = (res.data as any)?.data
-    if (Array.isArray(rows)) set({ news: rows })
+    if (Array.isArray(rows) && rows.length) set({ rawNews: rows, news: rows.map(analyzeNews), newsAt: Date.now() })
   },
+
+  reanalyzeNews: () => set({ news: get().rawNews.map(analyzeNews) }),
 
   fetchQuotes: async (symbols) => {
     const jwt = jwtFromSession()
@@ -205,6 +215,17 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       ticks[q.symbol] = series.slice(-1500)
     }
     set({ quoteMap, ticks, connected: true, lastError: '', lastQuoteAt: now })
+    const prices: Record<string, number> = {}
+    for (const q of mapped) prices[q.symbol] = q.ltp
+    for (const o of usePaperStore.getState().match(prices)) {
+      const what = o.role === 'STOP' ? 'Stop-loss hit' : o.role === 'TARGET' ? 'Target reached' : 'Paper order filled'
+      toast({
+        title: `${what}: ${o.symbol}`,
+        body: `${o.side === 'BUY' ? 'Bought' : 'Sold'} ${o.qty} at ₹${o.fillPrice?.toLocaleString('en-IN')}`,
+        tone: o.role === 'STOP' ? 'warn' : 'ok',
+        href: '/orders',
+      })
+    }
     return mapped
   },
 

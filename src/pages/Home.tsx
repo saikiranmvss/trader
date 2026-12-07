@@ -3,12 +3,16 @@ import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { StockLine } from '@/components/market'
 import { useNow, useQuotesFor } from '@/lib/hooks'
+import { SignalChip } from '@/components/signals'
+import { marketMood, newsFor } from '@/lib/newsIntel'
+import { quoteSignal, tradePlan } from '@/lib/signals'
 import { IndexStrip } from '@/components/IndexStrip'
 import { ConnectNotice, ErrorNotice, RefreshButton } from '@/components/PageBits'
 import { Button, Card, Change, Chip, EmptyState, ListRow, PageHeader, StatCard } from '@/components/ui'
 import { impactLabel, inr, marketCountdown, money, signedMoney, timeAgo, toNum } from '@/lib/format'
 import { bySymbol, stocksByTier, useInstrumentsReady } from '@/lib/instruments'
 import { useAppStore } from '@/store/appStore'
+import { paperPositions, usePaperStore } from '@/store/paperStore'
 import { useLiveStore } from '@/store/liveStore'
 
 function greeting() {
@@ -33,8 +37,15 @@ export function Home() {
   const { risk, setSelectedSymbol } = useAppStore()
   const { quotes, news, positions, holdings, rms } = useLiveStore()
 
-  const dayPnl = positions.reduce((s: number, p: any) => s + (toNum(p.pnl) || toNum(p.unrealised) || 0), 0)
-  const openPositions = positions.filter((p: any) => toNum(p.netqty) !== 0).length
+  const tradeMode = useAppStore((s) => s.tradeMode)
+  const quoteMap = useLiveStore((s) => s.quoteMap)
+  const paper = paperPositions(usePaperStore((s) => s.fills))
+  const isPaper = tradeMode === 'paper'
+  const dayPnl = isPaper
+    ? paper.reduce((s, p) => s + p.realized + (p.netQty ? ((quoteMap[p.symbol]?.ltp ?? p.avgPrice) - p.avgPrice) * p.netQty : 0), 0)
+    : positions.reduce((s: number, p: any) => s + (toNum(p.pnl) || toNum(p.unrealised) || 0), 0)
+  const openPositions = isPaper ? paper.filter((p) => p.netQty).length : positions.filter((p: any) => toNum(p.netqty) !== 0).length
+  const hasPnl = isPaper ? paper.length > 0 : positions.length > 0
   const holdingsValue = holdings.reduce(
     (s: number, h: any) => s + (toNum(h.ltp) || 0) * (toNum(h.quantity) || 0),
     0,
@@ -49,6 +60,20 @@ export function Home() {
   const gainers = ranked.slice(0, 5)
   const losers = ranked.slice(-5).reverse()
   const advancing = ranked.filter((q) => q.changePct > 0).length
+
+  const ideas = useMemo(() => {
+    const scored = n50
+      .filter((q) => q.ltp)
+      .map((q) => {
+        const sig = quoteSignal(q, newsFor(q.symbol, news))
+        return { q, sig, plan: tradePlan(q, sig) }
+      })
+      .filter((x) => x.sig.tone !== 'default')
+    const bulls = scored.filter((x) => x.sig.score > 0).sort((a, b) => b.sig.score - a.sig.score).slice(0, 3)
+    const bears = scored.filter((x) => x.sig.score < 0).sort((a, b) => a.sig.score - b.sig.score).slice(0, 3)
+    return [...bulls, ...bears]
+  }, [n50, news])
+  const mood = marketMood(news)
 
   return (
     <div className="space-y-5">
@@ -65,10 +90,10 @@ export function Home() {
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard
-          label="Today's P&L"
-          value={positions.length ? signedMoney(dayPnl, 0) : '—'}
+          label={isPaper ? 'Paper P&L' : "Today's P&L"}
+          value={hasPnl ? signedMoney(dayPnl, 0) : '—'}
           tone={dayPnl > 0 ? 'up' : dayPnl < 0 ? 'down' : undefined}
-          foot="From open and closed positions"
+          foot={isPaper ? 'All paper trades, at live prices' : 'From open and closed positions'}
         />
         <StatCard
           label="Available funds"
@@ -82,6 +107,52 @@ export function Home() {
         />
         <StatCard label="Open positions" value={String(openPositions)} foot={`Limit: ${risk.maxPositions}`} />
       </div>
+
+      <Card
+        title="Today's ideas"
+        subtitle={`Strongest setups in the Nifty 50 from live price action and news · News mood: ${mood.label.toLowerCase()}`}
+        action={<ViewAll to="/movers" />}
+        bodyClassName="!py-1"
+      >
+        {ideas.length ? (
+          <div className="grid gap-x-6 md:grid-cols-2">
+            {ideas.map(({ q, sig, plan }) => (
+              <div key={q.symbol} className="list-row">
+                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => navigate(`/stock/${encodeURIComponent(q.symbol)}`)}>
+                  <div className="flex items-center gap-2">
+                    <span className="list-row-label font-medium">{q.symbol}</span>
+                    <SignalChip signal={sig} />
+                  </div>
+                  <div className="list-row-desc truncate">{sig.reasons[0]?.text}</div>
+                </button>
+                <div className="w-20 shrink-0 text-right">
+                  <div className="mono text-[15px]">{inr(q.ltp)}</div>
+                  <div className="text-[13px]">
+                    <Change pctValue={q.changePct} />
+                  </div>
+                </div>
+                {plan ? (
+                  <Button
+                    size="sm"
+                    variant={plan.side === 'BUY' ? 'buy' : 'sell'}
+                    onClick={() => navigate(`/trade?symbol=${encodeURIComponent(q.symbol)}&side=${plan.side}&sl=${plan.stop}&tp=${plan.target}`)}
+                  >
+                    {plan.side === 'BUY' ? 'Buy' : 'Sell'}
+                  </Button>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            title="No ideas yet"
+            description={n50.length ? 'No strong setups right now. Check back as the market moves.' : 'Ideas appear once Angel One is connected and live prices load.'}
+          />
+        )}
+        <p className="ty-caption pb-3 pt-1" style={{ color: 'var(--text-soft)' }}>
+          Automated ideas, not advice. Always use a stop-loss.
+        </p>
+      </Card>
 
       <div className="grid gap-5 md:grid-cols-2">
         <Card
@@ -137,14 +208,19 @@ export function Home() {
 
         <Card title="Top stories" action={<ViewAll to="/news" />} bodyClassName="!py-1">
           {news.length ? (
-            news.slice(0, 5).map((n) => {
+            [...news.filter((n) => n.impact !== 'Noise'), ...news.filter((n) => n.impact === 'Noise')]
+              .slice(0, 12)
+              .sort((a, b) => Math.abs(b.score) - Math.abs(a.score))
+              .slice(0, 5)
+              .map((n) => {
               const im = impactLabel(n.impact)
               return (
-                <Link key={n.id} to="/news" className="list-row block">
+                <Link key={n.id} to="/news" onClick={() => useAppStore.getState().setSelectedNewsId(n.id)} className="list-row block">
                   <div className="min-w-0">
                     <div className="list-row-label line-clamp-2 font-medium">{n.headline}</div>
                     <div className="list-row-desc">
-                      {n.source} · {timeAgo(n.time)}
+                      {n.impact !== 'Noise' ? `${n.prediction} · ` : ''}
+                      {timeAgo(n.time)}
                     </div>
                   </div>
                   <Chip tone={im.tone}>{im.label}</Chip>

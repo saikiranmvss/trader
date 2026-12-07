@@ -1,4 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { SignalPanel } from '@/components/signals'
+import type { TradePlan } from '@/lib/signals'
+import { toast } from '@/store/toastStore'
+import { isPaperOrderLive } from '@/store/paperStore'
+import { PaperOrdersTable } from '@/components/paper'
 import { useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { ConnectNotice } from '@/components/PageBits'
@@ -7,7 +12,7 @@ import { Button, Card, Change, Chip, EmptyState, Field, ListRow, Notice, PageHea
 import { apiCancelOrder, apiPlaceOrder } from '@/lib/api'
 import { jwtFromSession } from '@/lib/angel'
 import { bySymbol, INSTRUMENTS } from '@/lib/instruments'
-import { inr, money, orderStatus, sideLabel, toNum } from '@/lib/format'
+import { inr, money, orderStatus, sideLabel, signedMoney, toNum } from '@/lib/format'
 import { useQuotesFor } from '@/lib/hooks'
 import { PriceChart } from '@/components/PriceChart'
 import { StockSearch, WatchButton } from '@/components/market'
@@ -42,9 +47,14 @@ export function Trade() {
   const { selectedSymbol, setSelectedSymbol, risk, setRisk, tradeMode, setTradeMode } = useAppStore()
   const { orders, positions, rms, refreshAll, connected } = useLiveStore()
   const paperFills = usePaperStore((s) => s.fills)
-  const addPaperFill = usePaperStore((s) => s.addFill)
+  const paperOrders = usePaperStore((s) => s.orders)
+  const placePaper = usePaperStore((s) => s.place)
+  const cancelPaper = usePaperStore((s) => s.cancel)
+  const startingCash = usePaperStore((s) => s.startingCash)
+  const isPaper = tradeMode === 'paper'
   const addJournal = useJournalStore((s) => s.add)
   const [params] = useSearchParams()
+  const planFromUrl = useRef(params.get('sl') || params.get('tp') ? { sl: Number(params.get('sl')), tp: Number(params.get('tp')) } : null)
   const [thesis, setThesis] = useState('')
 
   const [side, setSide] = useState<Side>(params.get('side') === 'SELL' ? 'SELL' : 'BUY')
@@ -73,8 +83,10 @@ export function Trade() {
     if (!ltp) return
     const dir = side === 'BUY' ? 1 : -1
     setPrice(Number(ltp.toFixed(2)))
-    setSl(Number((ltp * (1 - dir * 0.01)).toFixed(2)))
-    setTp(Number((ltp * (1 + dir * 0.02)).toFixed(2)))
+    const plan = planFromUrl.current
+    planFromUrl.current = null
+    setSl(plan?.sl || Number((ltp * (1 - dir * 0.01)).toFixed(2)))
+    setTp(plan?.tp || Number((ltp * (1 + dir * 0.02)).toFixed(2)))
     // Only reset levels when the stock or side changes, not on every tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ins.symbol, side, Boolean(ltp)])
@@ -89,13 +101,18 @@ export function Trade() {
     tradeMode === 'paper'
       ? paperPositions(paperFills).filter((p) => p.netQty !== 0).length
       : positions.filter((p: any) => toNum(p.netqty) !== 0).length
+  const paperPos = paperPositions(paperFills)
+  const paperRealized = paperPos.reduce((s, p) => s + p.realized, 0)
+  const paperDeployed = paperPos.reduce((s, p) => s + Math.abs(p.netQty) * p.avgPrice, 0)
+  const paperLive = paperOrders.filter(isPaperOrderLive)
   const perShareRisk = sl ? Math.abs(entry - sl) : 0
   const sizedQty = perShareRisk ? Math.max(1, Math.floor(perTradeLimit / perShareRisk)) : 0
   const nudge = (pct: number) => setPrice((p) => Number((p * (1 + pct / 100)).toFixed(2)))
 
   const issues = useMemo(() => {
     const list: string[] = []
-    if (!connected) list.push('Connect Angel One to place orders.')
+    if (!connected && !isPaper) list.push('Connect Angel One to place live orders.')
+    if (isPaper && isMarket && !ltp) list.push('A live price is needed for a market order. Use a limit order or connect Angel One.')
     if (risk.killSwitch) list.push('New orders are paused. Turn off “Pause new orders” to continue.')
     if (qty < 1 || !Number.isInteger(qty)) list.push('Quantity must be a whole number of at least 1.')
     if (!isMarket && price <= 0) list.push('Enter a limit price.')
@@ -107,7 +124,20 @@ export function Trade() {
     if (openPositions >= risk.maxPositions)
       list.push(`You already have ${openPositions} open positions, which is your limit.`)
     return list
-  }, [connected, risk, qty, isMarket, price, sl, entry, side, riskAmt, perTradeLimit, openPositions])
+  }, [connected, isPaper, ltp, risk, qty, isMarket, price, sl, entry, side, riskAmt, perTradeLimit, openPositions])
+
+  const applyPlan = (p: TradePlan) => {
+    setSide(p.side)
+    // Side change resets levels via the effect above, so queue the plan for it.
+    planFromUrl.current = { sl: p.stop, tp: p.target }
+    if (p.side === side) {
+      setSl(p.stop)
+      setTp(p.target)
+      setPrice(p.entry)
+      planFromUrl.current = null
+    }
+    setStep('details')
+  }
 
   async function submit() {
     setResult(null)
@@ -123,13 +153,34 @@ export function Trade() {
         tags: [],
         mode: tradeMode,
       })
-    if (tradeMode === 'paper') {
-      addPaperFill({ symbol: ins.symbol, side, qty, price: entry, product })
+    if (isPaper) {
+      const stopType = orderType.startsWith('STOPLOSS')
+      const o = placePaper(
+        {
+          symbol: ins.symbol,
+          side,
+          qty,
+          type: orderType,
+          price: isMarket ? 0 : price,
+          trigger: stopType ? sl : 0,
+          product,
+          stop: stopType ? undefined : sl || undefined,
+          target: tp || undefined,
+          note: thesis || undefined,
+        },
+        ltp,
+      )
+      if (o.status === 'REJECTED') {
+        setResult({ tone: 'danger', text: 'Paper order rejected: no live price available for a market order.' })
+        return
+      }
       logJournal()
-      setResult({
-        tone: 'info',
-        text: `Paper order filled: ${sideLabel(side)} ${qty} ${ins.symbol} at ${money(entry)}. Saved to your journal. No real order was sent.`,
-      })
+      const filled = o.status === 'COMPLETE'
+      const text = filled
+        ? `Paper order filled: ${sideLabel(side)} ${qty} ${ins.symbol} at ${money(o.fillPrice)}.${sl || tp ? ' Stop-loss and target orders are now active.' : ''}`
+        : `Paper order placed: ${sideLabel(side)} ${qty} ${ins.symbol}. It's ${o.status === 'OPEN' ? 'open' : 'waiting for its trigger'} and fills when the live price reaches ${money(stopType ? sl : price)}.`
+      setResult({ tone: filled ? 'ok' : 'info', text })
+      toast({ title: filled ? 'Paper order filled' : 'Paper order placed', body: `${sideLabel(side)} ${qty} ${ins.symbol}`, tone: 'ok', href: '/orders' })
       setThesis('')
       setStep('details')
       return
@@ -210,7 +261,8 @@ export function Trade() {
             </Button>
           }
         >
-          Orders are simulated and are not sent to the exchange.
+          Orders are simulated with live prices and never sent to the exchange. Market orders fill instantly; limit and stop orders wait
+          until the price reaches them. Your stop-loss and target become automatic exit orders.
         </Notice>
       ) : (
         <Notice tone="warn" title="Live trading is on">
@@ -338,7 +390,13 @@ export function Trade() {
                 </Field>
                 <Field
                   label="Stop-loss (₹)"
-                  hint={orderType.startsWith('STOPLOSS') ? 'Also used as the trigger price' : 'Used to calculate your risk'}
+                  hint={
+                    orderType.startsWith('STOPLOSS')
+                      ? 'Also used as the trigger price'
+                      : isPaper
+                        ? 'Becomes an automatic stop-loss exit'
+                        : 'Used to calculate your risk'
+                  }
                 >
                   <input
                     className="field mono"
@@ -349,7 +407,7 @@ export function Trade() {
                     onChange={(e) => setSl(Number(e.target.value))}
                   />
                 </Field>
-                <Field label="Target (₹)" hint="For planning only; not sent to the exchange">
+                <Field label="Target (₹)" hint={isPaper ? 'Becomes an automatic exit order' : 'For planning only; not sent to the exchange'}>
                   <input
                     className="field mono"
                     type="number"
@@ -428,8 +486,19 @@ export function Trade() {
         </Card>
 
         <div className="space-y-5">
-          <Card title="Funds" subtitle="From your Angel One account">
-            {rms ? (
+          <Card title="Signals" subtitle={`Automated read on ${ins.symbol}`}>
+            <SignalPanel symbol={ins.symbol} onApply={applyPlan} compact />
+          </Card>
+
+          <Card title="Funds" subtitle={isPaper ? 'Paper account' : 'From your Angel One account'}>
+            {isPaper ? (
+              <div className="grid grid-cols-2 gap-4">
+                <Stat label="Virtual cash" value={money(startingCash + paperRealized - paperDeployed, 0)} />
+                <Stat label="Deployed" value={money(paperDeployed, 0)} />
+                <Stat label="Realised P&L" value={signedMoney(paperRealized, 0)} tone={paperRealized > 0 ? 'up' : paperRealized < 0 ? 'down' : undefined} />
+                <Stat label="Open orders" value={String(paperLive.length)} />
+              </div>
+            ) : rms ? (
               <div className="grid grid-cols-2 gap-4">
                 <Stat label="Available cash" value={money(rms.availablecash ?? rms.net, 0)} />
                 <Stat label="Net balance" value={money(rms.net, 0)} />
@@ -471,7 +540,22 @@ export function Trade() {
         </div>
       </div>
 
-      <Card title="Today's orders" subtitle={orders.length ? `${orders.length} orders` : undefined} bodyClassName="!pt-0">
+      {isPaper ? (
+        <Card
+          title="Paper orders"
+          subtitle={paperOrders.length ? `${paperLive.length} open · ${paperOrders.length} total` : undefined}
+          bodyClassName="!pt-0"
+        >
+          <PaperOrdersTable limit={25} showAction={false} />
+        </Card>
+      ) : null}
+
+      <Card
+        className={isPaper ? 'hidden' : undefined}
+        title="Today's orders"
+        subtitle={orders.length ? `${orders.length} orders` : undefined}
+        bodyClassName="!pt-0"
+      >
         {orders.length ? (
           <div className="scroll-x">
             <table className="table">

@@ -10,6 +10,8 @@ import { bySymbol, stocksByTier, useInstrumentsReady } from '@/lib/instruments'
 import { useQuotesFor } from '@/lib/hooks'
 import { useAppStore } from '@/store/appStore'
 import { stripSeries, useLiveStore } from '@/store/liveStore'
+import { paperPositions, usePaperStore } from '@/store/paperStore'
+import { SignalPanel } from '@/components/signals'
 
 function Depth({ symbol }: { symbol: string }) {
   const q = useLiveStore((s) => s.quoteMap[symbol])
@@ -98,6 +100,9 @@ export function StockPage() {
   )
   const pos = positions.find((p: any) => stripSeries(p.tradingsymbol) === symbol && toNum(p.netqty) !== 0)
   const hold = holdings.find((h: any) => stripSeries(h.tradingsymbol) === symbol)
+  const paperFills = usePaperStore((s) => s.fills)
+  const paperPos = paperPositions(paperFills).find((p) => p.symbol === symbol && p.netQty !== 0)
+  const paperUnreal = paperPos && q ? (q.ltp - paperPos.avgPrice) * paperPos.netQty : 0
 
   if (!ins) {
     return (
@@ -196,6 +201,22 @@ export function StockPage() {
               </p>
             )}
           </Card>
+
+          {!isIndex ? (
+            <Card title="Signals & outlook" subtitle="Price action, trend, momentum and news">
+              <SignalPanel symbol={symbol} />
+            </Card>
+          ) : null}
+
+          {paperPos ? (
+            <Card title="Your paper position" bodyClassName="!py-1">
+              <ListRow label="Quantity">{paperPos.netQty}</ListRow>
+              <ListRow label="Avg. price">{inr(paperPos.avgPrice)}</ListRow>
+              <ListRow label="Unrealised P&L">
+                <span className={paperUnreal >= 0 ? 'up' : 'down'}>{signedMoney(paperUnreal)}</span>
+              </ListRow>
+            </Card>
+          ) : null}
 
           {pos || hold ? (
             <Card title="Your position" bodyClassName="!py-1">

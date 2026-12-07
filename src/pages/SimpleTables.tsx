@@ -12,7 +12,9 @@ import { downloadFile, toCsv } from '@/lib/hooks'
 import { bySymbol } from '@/lib/instruments'
 import { useJournalStore } from '@/store/journalStore'
 import { stripSeries, useLiveStore } from '@/store/liveStore'
-import { paperPositions, usePaperStore } from '@/store/paperStore'
+import { isPaperOrderLive, paperPositions, usePaperStore } from '@/store/paperStore'
+import { useAppStore } from '@/store/appStore'
+import { PaperOrdersTable } from '@/components/paper'
 import { toast } from '@/store/toastStore'
 
 function Pnl({ value }: { value: number }) {
@@ -51,9 +53,10 @@ async function exitLive(p: any) {
 export function PositionsPage() {
   const navigate = useNavigate()
   const { positions, quoteMap, refreshPortfolio } = useLiveStore()
-  const { fills, addFill, reset } = usePaperStore()
+  const { fills, exitPosition, reset } = usePaperStore()
   const journal = useJournalStore()
-  const [tab, setTab] = useState<'live' | 'paper'>('live')
+  const tradeMode = useAppStore((s) => s.tradeMode)
+  const [tab, setTab] = useState<'live' | 'paper'>(tradeMode)
   const empty = useEmptyCopy('positions today')
   const pnl = (p: any) => toNum(p.pnl) || toNum(p.unrealised) || 0
   const total = positions.reduce((s: number, p: any) => s + pnl(p), 0)
@@ -89,9 +92,10 @@ export function PositionsPage() {
 
   const exitPaper = (p: (typeof paper)[number]) => {
     const price = quoteMap[p.symbol]?.ltp ?? p.avgPrice
-    addFill({ symbol: p.symbol, side: p.netQty > 0 ? 'SELL' : 'BUY', qty: Math.abs(p.netQty), price, product: 'INTRADAY' })
-    closeJournal(p.symbol, price)
-    toast({ title: `Closed paper position in ${p.symbol}`, tone: 'ok' })
+    const o = exitPosition(p.symbol, price)
+    if (!o) return
+    closeJournal(p.symbol, o.fillPrice ?? price)
+    toast({ title: `Closed paper position in ${p.symbol}`, body: `at ₹${inr(o.fillPrice ?? price)}`, tone: 'ok' })
   }
 
   return (
@@ -378,7 +382,7 @@ export function HoldingsPage() {
   )
 }
 
-type OrderFilter = 'all' | 'open' | 'completed' | 'rejected' | 'trades'
+type OrderFilter = 'all' | 'open' | 'completed' | 'rejected' | 'trades' | 'paper'
 
 function isOpen(o: any) {
   const s = orderStatus(o.status).label.toLowerCase()
@@ -388,7 +392,10 @@ function isOpen(o: any) {
 export function OrdersPage() {
   const { orders, trades, refreshPortfolio } = useLiveStore()
   const empty = useEmptyCopy('orders today')
-  const [filter, setFilter] = useState<OrderFilter>('all')
+  const tradeMode = useAppStore((s) => s.tradeMode)
+  const paperOrders = usePaperStore((s) => s.orders)
+  const [filter, setFilter] = useState<OrderFilter>(tradeMode === 'paper' ? 'paper' : 'all')
+  const [paperFilter, setPaperFilter] = useState<'all' | 'open' | 'completed'>('all')
   const [editing, setEditing] = useState<any | null>(null)
   const [price, setPrice] = useState(0)
   const [qty, setQty] = useState(0)
@@ -457,11 +464,31 @@ export function OrdersPage() {
             { id: 'completed', label: 'Completed' },
             { id: 'rejected', label: 'Rejected' },
             { id: 'trades', label: `Trade book (${trades.length})` },
+            { id: 'paper', label: `Paper (${paperOrders.length})` },
           ]}
         />
       </div>
 
-      {filter === 'trades' ? (
+      {filter === 'paper' ? (
+        <Card
+          title="Paper orders"
+          subtitle="Simulated orders, filled against live prices"
+          action={
+            <Segmented
+              value={paperFilter}
+              onChange={setPaperFilter}
+              options={[
+                { id: 'all', label: 'All' },
+                { id: 'open', label: `Open (${paperOrders.filter(isPaperOrderLive).length})` },
+                { id: 'completed', label: 'Filled' },
+              ]}
+            />
+          }
+          bodyClassName="!pt-0"
+        >
+          <PaperOrdersTable filter={paperFilter} />
+        </Card>
+      ) : filter === 'trades' ? (
         <Card title="Executed trades" subtitle="Each fill reported by the exchange" bodyClassName="!pt-0">
           {trades.length ? (
             <div className="scroll-x">
