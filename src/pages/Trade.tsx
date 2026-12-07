@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SignalPanel } from '@/components/signals'
+import { ForecastPanel, sessionLabel } from '@/components/forecast'
+import { LiveBadge, LivePrice } from '@/components/live'
+import { nextTradingDay } from '@/lib/forecast'
 import type { TradePlan } from '@/lib/signals'
 import { toast } from '@/store/toastStore'
 import { isPaperOrderLive } from '@/store/paperStore'
@@ -75,7 +78,7 @@ export function Trade() {
 
   const picked = bySymbol(selectedSymbol)
   const ins = picked && picked.kind === 'E' ? picked : INSTRUMENTS.find((i) => i.symbol === 'RELIANCE')!
-  const { quoteMap } = useQuotesFor([ins.symbol], 3000)
+  const { quoteMap } = useQuotesFor([ins.symbol])
   const q = quoteMap[ins.symbol]
   const ltp = q?.ltp ?? 0
 
@@ -295,7 +298,7 @@ export function Trade() {
               </div>
             </div>
             <div className="text-right">
-              <div className="mono text-[28px] font-semibold leading-tight tracking-[-0.026em]">{ltp ? inr(ltp) : '—'}</div>
+              <div className="flex flex-wrap items-center gap-2"><LivePrice value={ltp} className="text-[28px] font-semibold leading-tight tracking-[-0.026em]" /><LiveBadge /></div>
               {q ? <Change value={q.change} pctValue={q.changePct} /> : null}
             </div>
           </div>
@@ -488,6 +491,10 @@ export function Trade() {
         <div className="space-y-5">
           <Card title="Signals" subtitle={`Automated read on ${ins.symbol}`}>
             <SignalPanel symbol={ins.symbol} onApply={applyPlan} compact />
+          </Card>
+
+          <Card title={`Outlook for ${sessionLabel(nextTradingDay())}`} subtitle="Use the expected range to size your stop-loss and target">
+            <ForecastPanel symbol={ins.symbol} compact />
           </Card>
 
           <Card title="Funds" subtitle={isPaper ? 'Paper account' : 'From your Angel One account'}>

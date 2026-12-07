@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ConnectNotice, RefreshButton } from '@/components/PageBits'
+import { ConnectNotice, LiveBadge } from '@/components/PageBits'
 import { Modal, StockSearch } from '@/components/market'
 import { Button, Card, Chip, EmptyState, Field, Notice, PageHeader, Segmented } from '@/components/ui'
 import { apiGttCancel, apiGttCreate, apiGttList } from '@/lib/api'
@@ -39,6 +39,8 @@ export function GttPage() {
 
   useEffect(() => {
     void load()
+    const id = setInterval(() => document.visibilityState === 'visible' && void load(), 20000)
+    return () => clearInterval(id)
   }, [load, connected])
 
   const ltp = ins ? quoteMap[ins.symbol]?.ltp ?? 0 : 0
@@ -100,7 +102,7 @@ export function GttPage() {
         subtitle="Good-till-triggered orders wait at Angel One for up to a year and fire when your trigger price is reached."
         actions={
           <>
-            <RefreshButton onClick={load} />
+            <LiveBadge kind="portfolio" />
             <Button size="sm" variant="primary" disabled={!connected} onClick={() => setOpen(true)}>
               New GTT
             </Button>

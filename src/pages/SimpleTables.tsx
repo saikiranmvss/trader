@@ -1,8 +1,8 @@
 import { Download } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { ConnectNotice, ErrorNotice, RefreshButton } from '@/components/PageBits'
+import { ConnectNotice, ErrorNotice, LiveBadge } from '@/components/PageBits'
 import { Modal } from '@/components/market'
 import { Button, Card, Chip, EmptyState, Field, Notice, PageHeader, Segmented, StatCard } from '@/components/ui'
 import { apiCancelOrder, apiModifyOrder, apiPlaceOrder } from '@/lib/api'
@@ -16,6 +16,9 @@ import { isPaperOrderLive, paperPositions, usePaperStore } from '@/store/paperSt
 import { useAppStore } from '@/store/appStore'
 import { PaperOrdersTable } from '@/components/paper'
 import { toast } from '@/store/toastStore'
+import { LivePrice } from '@/components/live'
+import { TomorrowChip } from '@/components/forecast'
+import { useForecasts } from '@/lib/forecast'
 
 function Pnl({ value }: { value: number }) {
   return <span className={clsx('mono', value > 0 ? 'up' : value < 0 ? 'down' : '')}>{signedMoney(value)}</span>
@@ -58,7 +61,13 @@ export function PositionsPage() {
   const tradeMode = useAppStore((s) => s.tradeMode)
   const [tab, setTab] = useState<'live' | 'paper'>(tradeMode)
   const empty = useEmptyCopy('positions today')
-  const pnl = (p: any) => toNum(p.pnl) || toNum(p.unrealised) || 0
+  const pnl = (p: any) => {
+    const ltp = toNum(quoteMap[stripSeries(p.tradingsymbol)]?.ltp)
+    const buy = toNum(p.totalbuyvalue ?? p.buyamount)
+    const sell = toNum(p.totalsellvalue ?? p.sellamount)
+    if (ltp && Number.isFinite(buy) && Number.isFinite(sell) && (buy || sell)) return sell - buy + toNum(p.netqty) * ltp
+    return toNum(p.pnl) || toNum(p.unrealised) || 0
+  }
   const total = positions.reduce((s: number, p: any) => s + pnl(p), 0)
   const open = positions.filter((p: any) => toNum(p.netqty) !== 0)
 
@@ -100,7 +109,7 @@ export function PositionsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Positions" subtitle="Today's intraday and carry-forward positions." actions={<RefreshButton />} />
+      <PageHeader title="Positions" subtitle="Today's intraday and carry-forward positions. P&L updates with every tick." actions={<LiveBadge />} />
       <Segmented
         value={tab}
         onChange={setTab}
@@ -160,7 +169,7 @@ export function PositionsPage() {
                           <td style={{ color: 'var(--text-muted)' }}>{productLabel(p.producttype)}</td>
                           <td className="num mono">{Number.isFinite(qty) ? qty : '—'}</td>
                           <td className="num mono">{inr(toNum(p.netprice ?? p.averageprice ?? p.avgnetprice))}</td>
-                          <td className="num mono">{inr(toNum(quoteMap[sym]?.ltp ?? p.ltp))}</td>
+                          <td className="num"><LivePrice value={toNum(quoteMap[sym]?.ltp ?? p.ltp)} /></td>
                           <td className="num">
                             <Pnl value={pnl(p)} />
                           </td>
@@ -229,7 +238,7 @@ export function PositionsPage() {
                         <td className="font-medium">{p.symbol}</td>
                         <td className="num mono">{p.netQty}</td>
                         <td className="num mono">{p.netQty ? inr(p.avgPrice) : '—'}</td>
-                        <td className="num mono">{quoteMap[p.symbol] ? inr(quoteMap[p.symbol].ltp) : '—'}</td>
+                        <td className="num"><LivePrice value={quoteMap[p.symbol]?.ltp} /></td>
                         <td className="num">
                           <Pnl value={paperUnreal(p)} />
                         </td>
@@ -278,6 +287,12 @@ export function HoldingsPage() {
     return close ? s + (ltpOf(h) - close) * toNum(h.quantity) : s
   }, 0)
   const pnl = current - invested
+  const holdSyms = useMemo(() => holdings.map((h: any) => stripSeries(h.tradingsymbol)), [holdings])
+  const { forecasts } = useForecasts(holdSyms)
+  const swing = holdings.reduce((s: number, h: any) => {
+    const f = forecasts[stripSeries(h.tradingsymbol)]
+    return f ? s + ltpOf(h) * toNum(h.quantity) * f.sigma : s
+  }, 0)
 
   const exportCsv = () =>
     downloadFile(
@@ -304,14 +319,15 @@ export function HoldingsPage() {
             <Button size="sm" disabled={!holdings.length} onClick={exportCsv}>
               <Download size={14} /> Export
             </Button>
-            <RefreshButton />
+            <LiveBadge />
           </>
         }
       />
       <ConnectNotice />
       <ErrorNotice />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <StatCard label="Next-session swing" value={swing ? `±${money(swing, 0)}` : '—'} foot="Typical one-day move in value" />
         <StatCard label="Invested" value={holdings.length ? money(invested, 0) : '—'} />
         <StatCard label="Current value" value={holdings.length ? money(current, 0) : '—'} />
         <StatCard label="Today" value={holdings.length ? signedMoney(dayChange, 0) : '—'} tone={dayChange > 0 ? 'up' : dayChange < 0 ? 'down' : undefined} />
@@ -335,6 +351,7 @@ export function HoldingsPage() {
                   <th className="num">Last price</th>
                   <th className="num hidden sm:table-cell">Value</th>
                   <th className="num">Returns</th>
+                  <th className="num">Next session</th>
                   <th />
                 </tr>
               </thead>
@@ -355,7 +372,7 @@ export function HoldingsPage() {
                       </td>
                       <td className="num mono">{qty}</td>
                       <td className="num mono">{inr(avg)}</td>
-                      <td className="num mono">{inr(ltp)}</td>
+                      <td className="num"><LivePrice value={ltp} /></td>
                       <td className="num mono hidden sm:table-cell">{inr(ltp * qty)}</td>
                       <td className="num">
                         <Pnl value={ret} />
@@ -363,6 +380,7 @@ export function HoldingsPage() {
                           {avg ? `${ret >= 0 ? '+' : '−'}${Math.abs(((ltp - avg) / avg) * 100).toFixed(2)}%` : ''}
                         </div>
                       </td>
+                      <td className="num"><TomorrowChip f={forecasts[sym]} showRange /></td>
                       <td className="num">
                         <Button size="sm" onClick={() => navigate(`/trade?side=SELL&symbol=${encodeURIComponent(sym)}`)}>
                           Sell
@@ -450,7 +468,7 @@ export function OrdersPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Orders" subtitle="Every order placed today through Angel One." actions={<RefreshButton />} />
+      <PageHeader title="Orders" subtitle="Every order placed today through Angel One." actions={<LiveBadge kind="portfolio" />} />
       <ConnectNotice />
       <ErrorNotice />
 

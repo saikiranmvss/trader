@@ -21,6 +21,7 @@ import { PriceAlertsPage } from '@/pages/PriceAlerts'
 import { JournalPage } from '@/pages/Journal'
 import { AnalyticsPage } from '@/pages/Analytics'
 import { ToolsPage } from '@/pages/Tools'
+import { ForecastPage } from '@/pages/Forecast'
 
 export default function App() {
   return (
@@ -47,6 +48,7 @@ export default function App() {
           <Route path="/tools" element={<ToolsPage />} />
           <Route path="/news" element={<News />} />
           <Route path="/intelligence" element={<Intelligence />} />
+          <Route path="/forecast" element={<ForecastPage />} />
           <Route path="/status" element={<Alerts />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/onboarding" element={<Onboarding />} />

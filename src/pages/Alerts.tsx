@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { RefreshButton } from '@/components/PageBits'
+import { LiveBadge } from '@/components/PageBits'
 import { Button, Card, Chip, ListRow, Notice, PageHeader } from '@/components/ui'
 import { supabaseConfigured } from '@/lib/supabase'
 import { useLiveStore } from '@/store/liveStore'
@@ -13,7 +13,7 @@ export function Alerts() {
       <PageHeader
         title="Status"
         subtitle="Health of the services TRADER depends on."
-        actions={<RefreshButton />}
+        actions={<LiveBadge />}
       />
 
       {connected && lastError ? <Notice tone="danger">{lastError}</Notice> : null}

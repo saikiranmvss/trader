@@ -1,7 +1,9 @@
 import { ArrowLeft } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ConnectNotice } from '@/components/PageBits'
+import { LiveBadge, LivePrice } from '@/components/live'
+import { ForecastPanel, sessionLabel } from '@/components/forecast'
+import { nextTradingDay } from '@/lib/forecast'
 import { PriceChart } from '@/components/PriceChart'
 import { AlertButton, RangeBar, WatchButton } from '@/components/market'
 import { Button, Card, Change, Chip, EmptyState, ListRow, Stat } from '@/components/ui'
@@ -66,13 +68,42 @@ function Depth({ symbol }: { symbol: string }) {
   )
 }
 
+function Prints({ symbol }: { symbol: string }) {
+  const prints = useLiveStore((s) => s.prints[symbol])
+  if (!prints?.length) {
+    return (
+      <p className="ty-subhead" style={{ color: 'var(--text-muted)' }}>
+        Trades stream here while the market is open.
+      </p>
+    )
+  }
+  return (
+    <div className="max-h-72 overflow-y-auto">
+      <div className="print-row ty-caption" style={{ color: 'var(--text-soft)' }}>
+        <span>Time</span>
+        <span className="text-right">Price</span>
+        <span className="text-right">Qty</span>
+      </div>
+      {prints.map((p, i) => (
+        <div key={`${p.t}-${i}`} className="print-row mono">
+          <span style={{ color: 'var(--text-soft)' }}>
+            {new Date(p.t).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })}
+          </span>
+          <span className={`text-right ${p.side > 0 ? 'up' : p.side < 0 ? 'down' : ''}`}>{inr(p.price)}</span>
+          <span className="text-right">{p.qty ? p.qty.toLocaleString('en-IN') : '—'}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function StockPage() {
   const { symbol: raw = '' } = useParams()
   const symbol = decodeURIComponent(raw).toUpperCase()
   const ready = useInstrumentsReady()
   const navigate = useNavigate()
   const setSelectedSymbol = useAppStore((s) => s.setSelectedSymbol)
-  const { news, positions, holdings, connected } = useLiveStore()
+  const { news, positions, holdings } = useLiveStore()
   const ins = bySymbol(symbol)
 
   useEffect(() => {
@@ -137,12 +168,13 @@ export function StockPage() {
             <span className="ty-subhead" style={{ color: 'var(--text-soft)' }}>
               {ins.symbol}
             </span>
-            <span className="mono text-[30px] font-semibold leading-none tracking-[-0.028em]">{q ? inr(q.ltp) : '—'}</span>
+            <LivePrice value={q?.ltp} className="text-[30px] font-semibold leading-none tracking-[-0.028em] px-1 -mx-1" />
             {q ? (
               <span className="text-[15px]">
                 <Change value={q.change} pctValue={q.changePct} />
               </span>
             ) : null}
+            <LiveBadge />
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -161,7 +193,7 @@ export function StockPage() {
         </div>
       </header>
 
-      <ConnectNotice message="Connect Angel One to see live prices, charts and depth." />
+      
 
       <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
         <Card>
@@ -197,9 +229,13 @@ export function StockPage() {
               </div>
             ) : (
               <p className="ty-subhead" style={{ color: 'var(--text-muted)' }}>
-                {connected ? 'Loading live data…' : 'Live data appears once Angel One is connected.'}
+                Loading live data…
               </p>
             )}
+          </Card>
+
+          <Card title={`Outlook for ${sessionLabel(nextTradingDay())}`} subtitle="Expected range, odds of a higher close, and key levels">
+            <ForecastPanel symbol={symbol} />
           </Card>
 
           {!isIndex ? (
@@ -245,8 +281,14 @@ export function StockPage() {
 
       <div className="grid gap-5 lg:grid-cols-2">
         {!isIndex ? (
-          <Card title="Market depth" subtitle="Top 5 bids and asks">
+          <Card title="Market depth" subtitle="Top 5 bids and asks, streaming">
             <Depth symbol={symbol} />
+          </Card>
+        ) : null}
+
+        {!isIndex ? (
+          <Card title="Time & sales" subtitle="Trades as they print">
+            <Prints symbol={symbol} />
           </Card>
         ) : null}
 

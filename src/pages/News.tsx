@@ -2,7 +2,10 @@ import { ExternalLink, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { RefreshButton } from '@/components/PageBits'
+import { LiveBadge } from '@/components/PageBits'
+import { LivePrice } from '@/components/live'
+import { TomorrowChip } from '@/components/forecast'
+import { useForecast } from '@/lib/forecast'
 import { AlertButton, WatchButton } from '@/components/market'
 import { PlanRows, ReasonList, ScoreMeter, SignalChip } from '@/components/signals'
 import { Button, Card, Change, Chip, EmptyState, PageHeader, Segmented, StatCard } from '@/components/ui'
@@ -20,7 +23,7 @@ type Filter = 'all' | 'Bullish' | 'Bearish' | 'Mixed'
 
 /** How the live price is reacting relative to what the news implies. */
 function reaction(bias: NewsBias, q?: LiveQuote): { label: string; tone: 'buy' | 'sell' | 'warn' | 'default'; hint: string } {
-  if (!q?.ltp) return { label: 'Awaiting price', tone: 'default', hint: 'Connect Angel One to compare with the live price.' }
+  if (!q?.ltp) return { label: 'Awaiting price', tone: 'default', hint: 'Waiting for the live price.' }
   const ch = q.changePct
   if (bias === 'Up') {
     if (ch >= 0.5) return { label: 'Confirmed', tone: 'buy', hint: 'Price is already rising with the news. Avoid chasing; look to buy on small dips.' }
@@ -43,6 +46,7 @@ function IdeaRow({ symbol, bias, direct }: { symbol: string; bias: NewsBias; dir
   const sig = quoteSignal(q, newsFor(symbol, news))
   const plan = ins?.kind === 'E' ? tradePlan(q, sig) : null
   const r = reaction(bias, q)
+  const { forecast } = useForecast(ins?.kind === 'E' ? symbol : '')
   return (
     <div className="space-y-3 py-4" style={{ borderTop: '1px solid var(--border)' }}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -57,7 +61,7 @@ function IdeaRow({ symbol, bias, direct }: { symbol: string; bias: NewsBias; dir
           </div>
         </button>
         <div className="text-right">
-          <div className="mono text-[15px]">{q?.ltp ? inr(q.ltp) : '—'}</div>
+          <LivePrice value={q?.ltp} className="text-[15px]" />
           {q ? (
             <div className="text-[13px]">
               <Change pctValue={q.changePct} />
@@ -68,6 +72,15 @@ function IdeaRow({ symbol, bias, direct }: { symbol: string; bias: NewsBias; dir
       <p className="ty-footnote" style={{ color: 'var(--text-muted)' }}>
         {r.hint}
       </p>
+      {forecast ? (
+        <div className="flex flex-wrap items-center gap-2 ty-footnote">
+          <span style={{ color: 'var(--text-soft)' }}>Next session:</span>
+          <TomorrowChip f={forecast} />
+          <span className="mono" style={{ color: 'var(--text-muted)' }}>
+            ₹{inr(forecast.horizons[0].low)} – ₹{inr(forecast.horizons[0].high)}
+          </span>
+        </div>
+      ) : null}
       {plan && sig.tone !== 'default' ? <PlanRows plan={plan} /> : null}
       <div className="flex flex-wrap items-center gap-1.5">
         {plan ? (
@@ -188,7 +201,7 @@ export function News() {
       <PageHeader
         title="News"
         subtitle={`Market-moving headlines, what they may do to prices, and trade ideas.${newsAt ? ` Updated ${timeAgo(new Date(newsAt).toISOString()).toLowerCase()}.` : ''}`}
-        actions={<RefreshButton onClick={refreshNews} />}
+        actions={<LiveBadge kind="news" />}
       />
 
       {news.length ? (
@@ -244,7 +257,7 @@ export function News() {
                         <div className="list-row-desc truncate">{view.latest?.headline}</div>
                       </div>
                       <div className="w-24 shrink-0 text-right">
-                        <div className="mono text-[15px]">{q?.ltp ? inr(q.ltp) : '—'}</div>
+                        <LivePrice value={q?.ltp} className="text-[15px]" />
                         {q ? (
                           <div className="text-[13px]">
                             <Change pctValue={q.changePct} />
@@ -305,7 +318,7 @@ export function News() {
           <EmptyState
             title="Loading headlines"
             description="Fetching the latest stories from Indian market news sources."
-            action={<RefreshButton onClick={refreshNews} />}
+            action={<LiveBadge kind="news" />}
           />
         </Card>
       ) : (

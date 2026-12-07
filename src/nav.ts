@@ -6,6 +6,7 @@ import {
   BookOpen,
   Briefcase,
   Calculator,
+  CalendarClock,
   CandlestickChart,
   ClipboardList,
   Grid3x3,
@@ -63,6 +64,7 @@ export const navGroups: NavGroup[] = [
     label: 'Research',
     items: [
       { to: '/news', label: 'News', icon: Newspaper },
+      { to: '/forecast', label: 'Forecasts', icon: CalendarClock },
       { to: '/intelligence', label: 'Insights', icon: Sparkles },
       { to: '/tools', label: 'Calculators', icon: Calculator },
     ],

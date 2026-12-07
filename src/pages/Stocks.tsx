@@ -1,7 +1,6 @@
 import { Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ConnectNotice } from '@/components/PageBits'
 import { WatchButton } from '@/components/market'
 import { Button, Card, Change, EmptyState, PageHeader, Segmented } from '@/components/ui'
 import { compact, inr } from '@/lib/format'
@@ -51,7 +50,7 @@ export function StocksPage() {
         title="All stocks"
         subtitle={ready ? `${allInstruments().filter((i) => i.kind === 'E').length.toLocaleString('en-IN')} stocks listed on NSE and BSE.` : 'Loading the full stock list…'}
       />
-      <ConnectNotice message="Connect Angel One to see live prices for every stock." />
+      
 
       <Card bodyClassName="space-y-4">
         <div className="relative">

@@ -7,13 +7,16 @@ import { SignalChip } from '@/components/signals'
 import { marketMood, newsFor } from '@/lib/newsIntel'
 import { quoteSignal, tradePlan } from '@/lib/signals'
 import { IndexStrip } from '@/components/IndexStrip'
-import { ConnectNotice, ErrorNotice, RefreshButton } from '@/components/PageBits'
+import { ConnectNotice, ErrorNotice, LiveBadge } from '@/components/PageBits'
 import { Button, Card, Change, Chip, EmptyState, ListRow, PageHeader, StatCard } from '@/components/ui'
 import { impactLabel, inr, marketCountdown, money, signedMoney, timeAgo, toNum } from '@/lib/format'
 import { bySymbol, stocksByTier, useInstrumentsReady } from '@/lib/instruments'
 import { useAppStore } from '@/store/appStore'
 import { paperPositions, usePaperStore } from '@/store/paperStore'
 import { useLiveStore } from '@/store/liveStore'
+import { nextTradingDay, useForecasts, type Forecast } from '@/lib/forecast'
+import { OutlookTiles, sessionLabel, TomorrowChip } from '@/components/forecast'
+import { GlobalCues } from '@/components/live'
 
 function greeting() {
   const h = Number(
@@ -74,19 +77,38 @@ export function Home() {
     return [...bulls, ...bears]
   }, [n50, news])
   const mood = marketMood(news)
+  const { forecasts } = useForecasts(nifty50)
+  const tomorrow = useMemo(() => {
+    const all = Object.values(forecasts).filter((f): f is Forecast => Boolean(f))
+    const ups = all.filter((f) => f.pUp > 0.52).sort((a, b) => b.pUp - a.pUp).slice(0, 4)
+    const downs = all.filter((f) => f.pUp < 0.48).sort((a, b) => a.pUp - b.pUp).slice(0, 4)
+    return [...ups, ...downs]
+  }, [forecasts])
 
   return (
     <div className="space-y-5">
       <PageHeader
         title={greeting()}
         subtitle={`${marketCountdown()} · Here's how the market and your portfolio look today.`}
-        actions={<RefreshButton />}
+        actions={<LiveBadge />}
       />
 
       <ConnectNotice />
       <ErrorNotice />
 
       <IndexStrip />
+
+      <Card
+        title={`Outlook for ${sessionLabel(nextTradingDay())}`}
+        subtitle="Next-session estimate from recent price behaviour, India VIX, overnight US markets and news mood"
+        action={<ViewAll to="/forecast" />}
+      >
+        <OutlookTiles symbols={['NIFTY', 'BANKNIFTY', 'SENSEX']} />
+        <div className="mt-4">
+          <div className="mb-2 ty-footnote font-medium">Global cues, streaming</div>
+          <GlobalCues compact />
+        </div>
+      </Card>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard
@@ -146,12 +168,36 @@ export function Home() {
         ) : (
           <EmptyState
             title="No ideas yet"
-            description={n50.length ? 'No strong setups right now. Check back as the market moves.' : 'Ideas appear once Angel One is connected and live prices load.'}
+            description={n50.length ? 'No strong setups right now. Check back as the market moves.' : 'Loading live prices…'}
           />
         )}
         <p className="ty-caption pb-3 pt-1" style={{ color: 'var(--text-soft)' }}>
           Automated ideas, not advice. Always use a stop-loss.
         </p>
+      </Card>
+
+      <Card
+        title="Likely to move next session"
+        subtitle="Nifty 50 stocks with the strongest statistical tilt for the next close"
+        action={<ViewAll to="/forecast" />}
+        bodyClassName="!py-1"
+      >
+        {tomorrow.length ? (
+          <div className="grid gap-x-6 md:grid-cols-2">
+            {tomorrow.map((f) => (
+              <StockLine
+                key={f.symbol}
+                symbol={f.symbol}
+                name={f.factors[0]?.text ?? bySymbol(f.symbol)?.name}
+                ltp={quoteMap[f.symbol]?.ltp}
+                changePct={quoteMap[f.symbol]?.changePct}
+                right={<TomorrowChip f={f} showRange />}
+              />
+            ))}
+          </div>
+        ) : (
+          <EmptyState title="Building forecasts" description="Loading a year of daily prices for the Nifty 50." />
+        )}
       </Card>
 
       <div className="grid gap-5 md:grid-cols-2">
@@ -164,14 +210,14 @@ export function Home() {
           {gainers.length ? (
             gainers.map((q) => <StockLine key={q.symbol} symbol={q.symbol} name={bySymbol(q.symbol)?.name} ltp={q.ltp} changePct={q.changePct} />)
           ) : (
-            <EmptyState title="No prices yet" description="Live movers appear once Angel One is connected." />
+            <EmptyState title="No prices yet" description="Loading live prices…" />
           )}
         </Card>
         <Card title="Top losers" subtitle="Nifty 50" action={<ViewAll to="/movers" />} bodyClassName="!py-1">
           {losers.length ? (
             losers.map((q) => <StockLine key={q.symbol} symbol={q.symbol} name={bySymbol(q.symbol)?.name} ltp={q.ltp} changePct={q.changePct} />)
           ) : (
-            <EmptyState title="No prices yet" description="Live movers appear once Angel One is connected." />
+            <EmptyState title="No prices yet" description="Loading live prices…" />
           )}
         </Card>
       </div>
@@ -202,7 +248,7 @@ export function Home() {
               </button>
             ))
           ) : (
-            <EmptyState title="No prices yet" description="Live prices appear once Angel One is connected." />
+            <EmptyState title="No prices yet" description="Add stocks to your watchlist to track them live." />
           )}
         </Card>
 

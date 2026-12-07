@@ -9,6 +9,7 @@ import { useLiveStore } from '@/store/liveStore'
 import { useToastStore } from '@/store/toastStore'
 import { useWatchStore } from '@/store/watchStore'
 import { Button, Change, Field, Segmented } from './ui'
+import { LivePrice } from './live'
 
 export function Modal({
   open,
@@ -325,7 +326,7 @@ export function StockLine({
         {name ? <div className="list-row-desc truncate">{name}</div> : null}
       </button>
       <div className="w-28 shrink-0 text-right">
-        <div className="mono text-[15px]">{ltp ? inr(ltp) : '—'}</div>
+        <LivePrice value={ltp} className="text-[15px]" />
         {changePct !== undefined ? (
           <div className="text-[13px]">
             <Change pctValue={changePct} />

@@ -107,6 +107,10 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`)
 
   try {
+    if (url.pathname.startsWith('/api/market/') && req.method === 'GET') {
+      const upstream = await fetch(`https://trader.cloudteor.com${url.pathname}${url.search}`)
+      return send(res, upstream.status, await upstream.json().catch(() => ({ status: false })))
+    }
     if (url.pathname === '/api/news' && req.method === 'GET') {
       return send(res, 200, await newsHandler())
     }

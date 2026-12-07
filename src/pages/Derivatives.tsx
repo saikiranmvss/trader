@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ConnectNotice, RefreshButton } from '@/components/PageBits'
+import { ConnectNotice, LiveBadge } from '@/components/PageBits'
 import { Card, Change, Chip, EmptyState, PageHeader, Segmented } from '@/components/ui'
 import { apiGainersLosers, apiOIBuildup, apiPutCallRatio } from '@/lib/api'
 import { jwtFromSession } from '@/lib/angel'
@@ -65,6 +65,11 @@ export function DerivativesPage() {
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
+    const id = setInterval(() => document.visibilityState === 'visible' && setTick((t) => t + 1), 30000)
+    return () => clearInterval(id)
+  }, [])
+
+  useEffect(() => {
     const jwt = jwtFromSession()
     if (!jwt) return
     apiPutCallRatio(jwt).then((r) => setPcr(rowsOf(r)))
@@ -101,7 +106,7 @@ export function DerivativesPage() {
                 { id: 'FAR', label: 'Far' },
               ]}
             />
-            <RefreshButton onClick={() => setTick((t) => t + 1)} />
+            <LiveBadge />
           </>
         }
       />

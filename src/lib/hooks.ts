@@ -1,34 +1,53 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { watchSymbols } from '@/lib/stream/feed'
 import { useLiveStore, type LiveQuote } from '@/store/liveStore'
 
-/** Loads quotes for an arbitrary symbol set and keeps them fresh while mounted. */
-export function useQuotesFor(symbols: string[], intervalMs = 20000) {
-  const fetchQuotes = useLiveStore((s) => s.fetchQuotes)
-  const connected = useLiveStore((s) => s.connected)
+/**
+ * Streams quotes for an arbitrary symbol set while mounted.
+ * The second argument is kept for call-site compatibility; updates are pushed, not polled.
+ */
+export function useQuotesFor(symbols: string[], _legacyIntervalMs?: number) {
   const quoteMap = useLiveStore((s) => s.quoteMap)
-  const [loading, setLoading] = useState(false)
   const key = symbols.join(',')
+  const [loading, setLoading] = useState(false)
 
   useEffect(() => {
-    if (!connected || !symbols.length) return
+    if (!symbols.length) return
+    const list = key.split(',')
+    const stop = watchSymbols(list)
+    const missing = list.filter((s) => !useLiveStore.getState().quoteMap[s]?.ltp)
     let alive = true
-    const run = async () => {
-      if (document.visibilityState === 'hidden') return
+    if (missing.length) {
       setLoading(true)
-      await fetchQuotes(symbols)
-      if (alive) setLoading(false)
+      void useLiveStore
+        .getState()
+        .fetchQuotes(missing)
+        .finally(() => alive && setLoading(false))
     }
-    void run()
-    const id = setInterval(run, intervalMs)
     return () => {
       alive = false
-      clearInterval(id)
+      stop()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, connected, intervalMs, fetchQuotes])
+  }, [key])
 
   const quotes = useMemo(() => symbols.map((s) => quoteMap[s]).filter(Boolean) as LiveQuote[], [key, quoteMap])
   return { quotes, loading, quoteMap }
+}
+
+/** Direction of the last price change, cleared shortly after so it can flash. */
+export function useFlash(value: number | undefined) {
+  const prev = useRef(value)
+  const [dir, setDir] = useState<'up' | 'down' | ''>('')
+  useEffect(() => {
+    const p = prev.current
+    prev.current = value
+    if (!value || !p || value === p) return
+    setDir(value > p ? 'up' : 'down')
+    const id = setTimeout(() => setDir(''), 700)
+    return () => clearTimeout(id)
+  }, [value])
+  return dir
 }
 
 export function useNow(ms = 1000) {

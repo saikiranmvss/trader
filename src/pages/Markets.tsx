@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ConnectNotice, ErrorNotice } from '@/components/PageBits'
+import { LiveBadge } from '@/components/PageBits'
+import { LivePrice } from '@/components/live'
+import { ForecastPanel, OutlookTiles, sessionLabel, TomorrowChip } from '@/components/forecast'
+import { nextTradingDay, useForecasts } from '@/lib/forecast'
 import { PriceChart } from '@/components/PriceChart'
 import { Card, Change, PageHeader } from '@/components/ui'
-import { inr, marketCountdown, marketSession } from '@/lib/format'
+import { marketCountdown, marketSession } from '@/lib/format'
 import { bySymbol } from '@/lib/instruments'
 import { useQuotesFor } from '@/lib/hooks'
 
@@ -29,10 +32,8 @@ const GROUPS: { title: string; symbols: string[] }[] = [
 
 export function Markets() {
   const [selected, setSelected] = useState('NIFTY')
-  const { quoteMap } = useQuotesFor(
-    GROUPS.flatMap((g) => g.symbols),
-    10000,
-  )
+  const { quoteMap } = useQuotesFor(GROUPS.flatMap((g) => g.symbols))
+  const { forecasts } = useForecasts(GROUPS.flatMap((g) => g.symbols))
   const q = quoteMap[selected]
   const session = marketSession()
 
@@ -42,13 +43,18 @@ export function Markets() {
         title="Markets"
         subtitle={`${session.label}. ${marketCountdown()}.`}
         actions={
-          <Link to="/stocks" className="btn btn-sm">
-            Browse all stocks
-          </Link>
+          <>
+            <LiveBadge />
+            <Link to="/stocks" className="btn btn-sm">
+              Browse all stocks
+            </Link>
+          </>
         }
       />
-      <ConnectNotice />
-      <ErrorNotice />
+
+      <Card title={`Index outlook for ${sessionLabel(nextTradingDay())}`} subtitle="Expected next-session range and odds for the benchmarks">
+        <OutlookTiles symbols={['NIFTY', 'BANKNIFTY', 'SENSEX']} />
+      </Card>
 
       <Card
         title={bySymbol(selected)?.name ?? selected}
@@ -61,13 +67,19 @@ export function Markets() {
       >
         {q ? (
           <div className="mb-4 flex flex-wrap items-baseline gap-x-3">
-            <span className="mono text-[32px] font-semibold leading-none tracking-[-0.028em]">{inr(q.ltp)}</span>
+            <LivePrice value={q.ltp} className="text-[32px] font-semibold leading-none tracking-[-0.028em]" />
             <span className="text-[15px]">
               <Change value={q.change} pctValue={q.changePct} />
             </span>
           </div>
         ) : null}
-        <PriceChart symbol={selected} height={340} />
+        <div className="grid gap-5 xl:grid-cols-[1fr_320px]">
+          <PriceChart symbol={selected} height={340} />
+          <div>
+            <div className="mb-2 ty-footnote font-semibold">Next session</div>
+            <ForecastPanel symbol={selected} compact />
+          </div>
+        </div>
       </Card>
 
       {GROUPS.map((g) => (
@@ -91,8 +103,11 @@ export function Markets() {
                   <div className="truncate ty-footnote font-medium" style={{ color: 'var(--text-muted)' }}>
                     {bySymbol(s)?.name ?? s}
                   </div>
-                  <div className="mono mt-1.5 text-[19px] font-semibold leading-tight tracking-[-0.02em]">{iq ? inr(iq.ltp) : '—'}</div>
-                  <div className="mt-0.5 text-[13px]">{iq ? <Change pctValue={iq.changePct} /> : <span style={{ color: 'var(--text-soft)' }}>—</span>}</div>
+                  <LivePrice value={iq?.ltp} className="mt-1.5 block text-[19px] font-semibold leading-tight tracking-[-0.02em]" />
+                  <div className="mt-0.5 flex items-center justify-between gap-1 text-[13px]">
+                    {iq ? <Change pctValue={iq.changePct} /> : <span style={{ color: 'var(--text-soft)' }}>—</span>}
+                    {forecasts[s] ? <TomorrowChip f={forecasts[s]} /> : null}
+                  </div>
                 </button>
               )
             })}

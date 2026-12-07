@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { IndexStrip } from '@/components/IndexStrip'
-import { ConnectNotice } from '@/components/PageBits'
+import { LiveBadge } from '@/components/PageBits'
+import { LivePrice } from '@/components/live'
+import { TomorrowChip } from '@/components/forecast'
+import { useForecasts } from '@/lib/forecast'
 import { StockSearch, UniverseSelect } from '@/components/market'
 import { ReasonList, ScoreMeter, SignalChip, SignalPanel } from '@/components/signals'
 import { Button, Card, Change, Chip, EmptyState, PageHeader, Segmented } from '@/components/ui'
@@ -24,7 +27,8 @@ export function Intelligence() {
   const [scan, setScan] = useState<ScanFilter>('bull')
 
   const universe = useMemo(() => stocksByTier(tier).map((i) => i.symbol), [tier, ready])
-  const { quotes } = useQuotesFor(universe, tier >= 3 ? 45000 : 20000)
+  const { quotes } = useQuotesFor(universe)
+  const { forecasts } = useForecasts(universe)
   const nifty = indices.find((i) => i.symbol === 'NIFTY')
   const vix = indices.find((i) => i.symbol === 'INDIA VIX')
   const mood = marketMood(news)
@@ -64,8 +68,7 @@ export function Intelligence() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Insights" subtitle="Automated market read, signal scanner and stock outlook from live prices and news." />
-      <ConnectNotice />
+      <PageHeader title="Insights" subtitle="Automated market read, signal scanner and stock outlook from live prices and news." actions={<LiveBadge />} />
       <IndexStrip />
 
       <div className="grid gap-5 lg:grid-cols-3">
@@ -161,6 +164,7 @@ export function Intelligence() {
                   <th className="num">Price</th>
                   <th>Signal</th>
                   <th className="hidden md:table-cell">Why</th>
+                  <th className="num">Next session</th>
                   <th className="num hidden sm:table-cell">Stop / Target</th>
                   <th />
                 </tr>
@@ -175,7 +179,7 @@ export function Intelligence() {
                       </div>
                     </td>
                     <td className="num">
-                      <div className="mono">{inr(q.ltp)}</div>
+                      <LivePrice value={q.ltp} />
                       <div className="text-[13px]">
                         <Change pctValue={q.changePct} />
                       </div>
@@ -186,6 +190,7 @@ export function Intelligence() {
                     <td className="hidden max-w-[320px] whitespace-normal md:table-cell ty-footnote" style={{ color: 'var(--text-muted)' }}>
                       {sig.reasons.slice(0, 2).map((r) => r.text).join(' · ')}
                     </td>
+                    <td className="num"><TomorrowChip f={forecasts[q.symbol]} showRange /></td>
                     <td className="num mono hidden sm:table-cell ty-footnote">
                       {plan ? (
                         <>
@@ -214,7 +219,7 @@ export function Intelligence() {
         ) : (
           <EmptyState
             title={quotes.length ? 'No stocks match right now' : 'No live prices yet'}
-            description={quotes.length ? 'Try another filter or a wider universe.' : 'Connect Angel One to scan stocks live.'}
+            description={quotes.length ? 'Try another filter or a wider universe.' : 'Loading live prices…'}
           />
         )}
       </Card>

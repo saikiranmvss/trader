@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ConnectNotice } from '@/components/PageBits'
 import { StockLine, WatchButton } from '@/components/market'
 import { Card, Change, EmptyState, PageHeader, Segmented } from '@/components/ui'
-import { inr } from '@/lib/format'
+import { LiveBadge } from '@/components/PageBits'
+import { LivePrice } from '@/components/live'
+import { useForecasts } from '@/lib/forecast'
 import { bySymbol, stocksByTier, useInstrumentsReady } from '@/lib/instruments'
 import { useQuotesFor } from '@/lib/hooks'
 
@@ -39,12 +40,10 @@ export function SectorsPage() {
   const navigate = useNavigate()
   const [tier, setTier] = useState('3')
   const [open, setOpen] = useState('')
-  const idx = useQuotesFor(SECTOR_INDICES, 20000)
+  const idx = useQuotesFor(SECTOR_INDICES)
+  const { forecasts } = useForecasts(SECTOR_INDICES)
   const universe = useMemo(() => stocksByTier(Number(tier)), [tier, ready])
-  const { quoteMap, quotes } = useQuotesFor(
-    universe.map((i) => i.symbol),
-    Number(tier) >= 4 ? 45000 : 25000,
-  )
+  const { quoteMap, quotes } = useQuotesFor(universe.map((i) => i.symbol))
 
   const groups = useMemo(() => {
     const map = new Map<string, { name: string; symbols: string[]; avg: number; adv: number; dec: number; n: number }>()
@@ -68,8 +67,8 @@ export function SectorsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Sectors" subtitle="See which parts of the market are leading and lagging today." />
-      <ConnectNotice message="Connect Angel One to see live sector performance." />
+      <PageHeader title="Sectors" subtitle="See which parts of the market are leading and lagging, live, and how each may open next session." actions={<LiveBadge />} />
+      
 
       <Card title="Sector indices" subtitle="NSE sectoral indices">
         {idx.quotes.length ? (
@@ -85,11 +84,16 @@ export function SectorsPage() {
                   style={{ background: heat(q.changePct) }}
                 >
                   <div className="truncate text-[13px] font-medium">{bySymbol(q.symbol)?.name ?? q.symbol}</div>
-                  <div className="mono mt-1 text-[15px] font-semibold">{inr(q.ltp)}</div>
+                  <LivePrice value={q.ltp} className="mt-1 block text-[15px] font-semibold" />
                   <div className="mono text-[12px] font-medium">
                     {q.changePct >= 0 ? '+' : '−'}
                     {Math.abs(q.changePct).toFixed(2)}%
                   </div>
+                  {forecasts[q.symbol] ? (
+                    <div className="mt-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      Next: {Math.round(forecasts[q.symbol]!.pUp * 100)}% up · ±{forecasts[q.symbol]!.movePct.toFixed(1)}%
+                    </div>
+                  ) : null}
                 </button>
               ))}
           </div>

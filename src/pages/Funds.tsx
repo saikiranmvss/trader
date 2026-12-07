@@ -1,4 +1,4 @@
-import { ConnectNotice, RefreshButton } from '@/components/PageBits'
+import { ConnectNotice, LiveBadge } from '@/components/PageBits'
 import { Card, EmptyState, ListRow, PageHeader, StatCard } from '@/components/ui'
 import { money, signedMoney, toNum } from '@/lib/format'
 import { paperPositions, usePaperStore } from '@/store/paperStore'
@@ -36,7 +36,7 @@ export function FundsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Funds" subtitle="Margin and cash available in your Angel One account." actions={<RefreshButton onClick={refreshPortfolio} />} />
+      <PageHeader title="Funds" subtitle="Margin and cash available in your Angel One account." actions={<LiveBadge kind="portfolio" />} />
       <ConnectNotice message="Connect Angel One to see your funds." />
 
       {rms ? (

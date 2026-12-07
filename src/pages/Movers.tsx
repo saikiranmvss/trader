@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ConnectNotice } from '@/components/PageBits'
 import { UniverseSelect, WatchButton } from '@/components/market'
+import { LiveBadge } from '@/components/PageBits'
 import { Card, Change, EmptyState, PageHeader, Segmented, StatCard } from '@/components/ui'
 import { compact, inr, pct } from '@/lib/format'
 import { bySymbol, stocksByTier, useInstrumentsReady } from '@/lib/instruments'
 import { useQuotesFor } from '@/lib/hooks'
 import { useLiveStore, type LiveQuote } from '@/store/liveStore'
+import { useForecasts } from '@/lib/forecast'
+import { TomorrowChip } from '@/components/forecast'
+import { LivePrice } from '@/components/live'
 
-type Tab = 'gainers' | 'losers' | 'active' | 'value' | 'high52' | 'low52' | 'circuit' | 'now'
+type Tab = 'gainers' | 'losers' | 'active' | 'value' | 'high52' | 'low52' | 'circuit' | 'now' | 'fcUp' | 'fcDown'
 
 const tabs: { id: Tab; label: string; hint: string }[] = [
   { id: 'gainers', label: 'Top gainers', hint: 'Biggest rise today' },
@@ -19,6 +22,8 @@ const tabs: { id: Tab; label: string; hint: string }[] = [
   { id: 'high52', label: 'Near 52W high', hint: 'Within 3% of the 52-week high' },
   { id: 'low52', label: 'Near 52W low', hint: 'Within 3% of the 52-week low' },
   { id: 'circuit', label: 'Near circuit', hint: 'Within 2% of the upper or lower price band' },
+  { id: 'fcUp', label: 'Likely up next', hint: 'Highest odds of a higher close next session (statistical estimate)' },
+  { id: 'fcDown', label: 'Likely down next', hint: 'Highest odds of a lower close next session (statistical estimate)' },
 ]
 
 export function MoversPage() {
@@ -28,7 +33,8 @@ export function MoversPage() {
   const [tier, setTier] = useState(2)
   const [tab, setTab] = useState<Tab>('gainers')
   const universe = useMemo(() => stocksByTier(tier).map((i) => i.symbol), [tier, ready])
-  const { quotes, loading } = useQuotesFor(universe, tier >= 4 ? 45000 : 20000)
+  const { quotes, loading } = useQuotesFor(universe)
+  const { forecasts } = useForecasts(universe)
 
   const recentMove = (q: LiveQuote) => {
     const t = ticks[q.symbol]
@@ -59,9 +65,13 @@ export function MoversPage() {
         return list.filter(
           (q) => (q.upperCircuit && q.ltp >= q.upperCircuit * 0.98) || (q.lowerCircuit && q.ltp <= q.lowerCircuit * 1.02),
         )
+      case 'fcUp':
+        return list.filter((q) => (forecasts[q.symbol]?.pUp ?? 0) > 0.5).sort((a, b) => (forecasts[b.symbol]?.pUp ?? 0) - (forecasts[a.symbol]?.pUp ?? 0))
+      case 'fcDown':
+        return list.filter((q) => (forecasts[q.symbol]?.pUp ?? 1) < 0.5).sort((a, b) => (forecasts[a.symbol]?.pUp ?? 1) - (forecasts[b.symbol]?.pUp ?? 1))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quotes, tab, ticks])
+  }, [quotes, tab, ticks, forecasts])
 
   const adv = quotes.filter((q) => q.changePct > 0).length
   const dec = quotes.filter((q) => q.changePct < 0).length
@@ -70,8 +80,8 @@ export function MoversPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Top movers" subtitle="Live gainers, losers and unusual activity across the Nifty universe." actions={<UniverseSelect value={tier} onChange={setTier} />} />
-      <ConnectNotice message="Connect Angel One to see live market movers." />
+      <PageHeader title="Top movers" subtitle="Live gainers, losers and unusual activity across the Nifty universe." actions={<><LiveBadge /><UniverseSelect value={tier} onChange={setTier} /></>} />
+      
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="Advancing" value={<span className="up">{adv}</span>} foot={`of ${quotes.length || universe.length} stocks`} />
@@ -99,6 +109,7 @@ export function MoversPage() {
                   <th className="num">Price</th>
                   <th className="num">{tab === 'now' ? '5-min move' : 'Day change'}</th>
                   <th className="num hidden sm:table-cell">{tab === 'value' ? 'Turnover' : 'Volume'}</th>
+                  <th className="num">Next session</th>
                   <th className="num hidden md:table-cell">
                     {tab === 'high52' || tab === 'low52' ? '52W range' : tab === 'circuit' ? 'Band' : 'Day range'}
                   </th>
@@ -115,11 +126,12 @@ export function MoversPage() {
                         {bySymbol(q.symbol)?.name}
                       </div>
                     </td>
-                    <td className="num mono">{inr(q.ltp)}</td>
+                    <td className="num"><LivePrice value={q.ltp} /></td>
                     <td className="num">
                       <Change pctValue={tab === 'now' ? recentMove(q) : q.changePct} />
                     </td>
                     <td className="num mono hidden sm:table-cell">{tab === 'value' ? `₹${compact(q.volume * q.ltp)}` : compact(q.volume)}</td>
+                    <td className="num"><TomorrowChip f={forecasts[q.symbol]} showRange /></td>
                     <td className="num mono hidden md:table-cell" style={{ color: 'var(--text-muted)' }}>
                       {tab === 'high52' || tab === 'low52'
                         ? `${inr(q.low52, 0)} – ${inr(q.high52, 0)}`

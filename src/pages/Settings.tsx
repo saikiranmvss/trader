@@ -6,6 +6,7 @@ import { useAppStore } from '@/store/appStore'
 import { useLiveStore } from '@/store/liveStore'
 import { supabaseConfigured } from '@/lib/supabase'
 import { clearAngelSession, readAngelSession } from '@/lib/angel'
+import { restartFeed } from '@/lib/stream/feed'
 import { pingSupabase, syncSettingsToSupabase } from '@/lib/supabaseSync'
 import { downloadFile } from '@/lib/hooks'
 import { useAlertStore } from '@/store/alertStore'
@@ -62,6 +63,7 @@ export function Settings() {
     if (!window.confirm('Sign out of Angel One on this device?')) return
     clearAngelSession()
     setAngelConnected(false)
+    restartFeed()
     useLiveStore.setState({
       connected: false,
       quotes: [],

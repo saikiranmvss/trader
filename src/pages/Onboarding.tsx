@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { confirmModeSwitch } from '@/components/Header'
 import { Button, Card, Chip, Field, Notice, Segmented, Switch } from '@/components/ui'
 import { getAngelApiKey, readAngelSession, saveAngelSession } from '@/lib/angel'
+import { restartFeed } from '@/lib/stream/feed'
 import { apiLoginAngel, apiProfile } from '@/lib/api'
 import { syncSettingsToSupabase } from '@/lib/supabaseSync'
 import { useLiveStore } from '@/store/liveStore'
@@ -65,6 +66,7 @@ export function Onboarding() {
     setConnectedAs(name)
     setAngelConnected(true)
     setBusy(false)
+    restartFeed()
     await refreshAll()
   }
 

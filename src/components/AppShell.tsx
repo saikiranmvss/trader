@@ -2,10 +2,12 @@ import { Outlet, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect } from 'react'
 import { loadInstruments } from '@/lib/instruments'
 import { Toaster } from './market'
+import { TickerTape } from './live'
 import { useAppStore } from '@/store/appStore'
 import { useLiveStore } from '@/store/liveStore'
 import { loadSettingsFromSupabase } from '@/lib/supabaseSync'
 import { readAngelSession } from '@/lib/angel'
+import { scheduleSync, startFeed } from '@/lib/stream/feed'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
 import { CommandPalette } from './CommandPalette'
@@ -31,29 +33,29 @@ export function AppShell() {
   }, [theme])
 
   useEffect(() => {
-    loadInstruments().then(() => useLiveStore.getState().reanalyzeNews())
+    loadInstruments().then(() => {
+      useLiveStore.getState().reanalyzeNews()
+      scheduleSync(0)
+    })
     const session = readAngelSession()
     setAngelConnected(Boolean(session?.jwtToken))
     refreshAll()
-    const live = () => Boolean(readAngelSession()?.jwtToken) && document.visibilityState === 'visible'
-    const quoteTimer = setInterval(() => {
-      if (live()) useLiveStore.getState().refreshQuotes()
-    }, 5000)
+    startFeed()
+    const visible = () => document.visibilityState === 'visible'
+    const hasSession = () => Boolean(readAngelSession()?.jwtToken)
+    // Angel has no browser-accessible order stream, so the order book syncs quickly while orders are working.
     const portfolioTimer = setInterval(() => {
-      if (live()) useLiveStore.getState().refreshPortfolio()
-    }, 30000)
+      if (!visible() || !hasSession()) return
+      const { orders, portfolioAt } = useLiveStore.getState()
+      const working = orders.some((o: any) => /open|pending|trigger/i.test(String(o.orderstatus)))
+      if (Date.now() - portfolioAt > (working ? 4000 : 20000)) void useLiveStore.getState().refreshPortfolio()
+    }, 2000)
     const newsTimer = setInterval(() => {
-      if (document.visibilityState === 'visible') useLiveStore.getState().refreshNews()
-    }, 120000)
-    const onVisible = () => {
-      if (live()) useLiveStore.getState().refreshQuotes()
-    }
-    document.addEventListener('visibilitychange', onVisible)
+      if (visible()) void useLiveStore.getState().refreshNews()
+    }, 60000)
     return () => {
-      clearInterval(quoteTimer)
       clearInterval(portfolioTimer)
       clearInterval(newsTimer)
-      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [refreshAll, setAngelConnected])
 
@@ -112,6 +114,7 @@ export function AppShell() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
+        <TickerTape />
         <main className="flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 sm:px-5 md:p-6 lg:p-8 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-8">
           <div className="mx-auto w-full max-w-[1600px] space-y-4 md:space-y-5">
             <Outlet />

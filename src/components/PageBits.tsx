@@ -1,8 +1,7 @@
-import { RefreshCw } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import clsx from 'clsx'
 import { useLiveStore } from '@/store/liveStore'
 import { Button, Notice } from './ui'
+import { LiveBadge } from './live'
 
 export function ConnectNotice({ message }: { message?: string }) {
   const connected = useLiveStore((s) => s.connected)
@@ -18,21 +17,12 @@ export function ConnectNotice({ message }: { message?: string }) {
         </Button>
       }
     >
-      {message ?? 'Connect your account to see live prices and your portfolio.'}
+      {message ?? 'Live prices are streaming. Connect your Angel One account to see your portfolio and place real orders.'}
     </Notice>
   )
 }
 
-export function RefreshButton({ onClick }: { onClick?: () => Promise<void> | void }) {
-  const loading = useLiveStore((s) => s.loading)
-  const refreshAll = useLiveStore((s) => s.refreshAll)
-  return (
-    <Button size="sm" onClick={() => void (onClick ?? refreshAll)()} disabled={loading}>
-      <RefreshCw size={14} strokeWidth={2} className={clsx(loading && 'animate-spin')} />
-      {loading ? 'Refreshing…' : 'Refresh'}
-    </Button>
-  )
-}
+export { LiveBadge }
 
 export function ErrorNotice() {
   const lastError = useLiveStore((s) => s.lastError)
