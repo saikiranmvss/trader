@@ -1,18 +1,23 @@
 import { create } from 'zustand'
 import {
-  apiCandles,
-  apiGainersLosers,
   apiHoldings,
   apiNews,
   apiOrders,
   apiPositions,
-  apiQuotes,
+  apiQuotesBatched,
+  apiRefreshSession,
   apiRms,
   apiTrades,
 } from '@/lib/api'
-import { jwtFromSession, readAngelSession } from '@/lib/angel'
-import { INSTRUMENTS, bySymbol, equityUniverse, indexUniverse } from '@/lib/instruments'
+import { jwtFromSession, readAngelSession, saveAngelSession } from '@/lib/angel'
+import { bySymbol } from '@/lib/instruments'
 import type { NewsItem } from '@/types/market'
+import { useAlertStore } from './alertStore'
+import { useAppStore } from './appStore'
+import { paperPositions, usePaperStore } from './paperStore'
+import { useWatchStore } from './watchStore'
+
+export type DepthLevel = { price: number; quantity: number; orders: number }
 
 export type LiveQuote = {
   symbol: string
@@ -28,91 +33,135 @@ export type LiveQuote = {
   high: number
   low: number
   prevClose: number
+  avgPrice: number
+  high52: number
+  low52: number
+  upperCircuit: number
+  lowerCircuit: number
+  totBuy: number
+  totSell: number
+  lastQty: number
+  depth: { buy: DepthLevel[]; sell: DepthLevel[] }
+  updatedAt: number
 }
 
 type LiveState = {
   loading: boolean
   lastError: string
   connected: boolean
+  lastQuoteAt: number
+  quoteMap: Record<string, LiveQuote>
   quotes: LiveQuote[]
   indices: LiveQuote[]
+  ticks: Record<string, [number, number][]>
   positions: any[]
   holdings: any[]
   orders: any[]
   trades: any[]
   rms: any | null
   news: NewsItem[]
-  gainers: any[]
-  losers: any[]
-  candles: number[][]
-  candleSymbol: string
-  refreshCandles: (symbol: string) => Promise<void>
+  fetchQuotes: (symbols: string[]) => Promise<LiveQuote[]>
   refreshAll: () => Promise<void>
   refreshQuotes: () => Promise<void>
+  refreshPortfolio: () => Promise<void>
   refreshNews: () => Promise<void>
 }
 
-function mapQuote(symbol: string, token: string, exchange: string, row: any): LiveQuote {
-  const ltp = Number(row?.ltp ?? row?.lastPrice ?? 0)
-  const prevClose = Number(row?.close ?? row?.previousClose ?? row?.prevClose ?? ltp)
-  const change = ltp - prevClose
-  const changePct = prevClose ? (change / prevClose) * 100 : 0
+const n = (v: unknown) => {
+  const x = Number(v)
+  return Number.isFinite(x) ? x : 0
+}
+
+export function stripSeries(tradingsymbol: unknown) {
+  return String(tradingsymbol ?? '').replace(/-(EQ|BE)$/, '')
+}
+
+function mapQuote(symbol: string, row: any): LiveQuote {
+  const ltp = n(row?.ltp)
+  const prevClose = n(row?.close) || ltp
+  const change = row?.netChange !== undefined ? n(row.netChange) : ltp - prevClose
+  const changePct =
+    row?.percentChange !== undefined ? n(row.percentChange) : prevClose ? ((ltp - prevClose) / prevClose) * 100 : 0
+  const level = (l: any): DepthLevel => ({ price: n(l?.price), quantity: n(l?.quantity), orders: n(l?.orders) })
+  const buy = Array.isArray(row?.depth?.buy) ? row.depth.buy.map(level) : []
+  const sell = Array.isArray(row?.depth?.sell) ? row.depth.sell.map(level) : []
   return {
     symbol,
-    token,
-    exchange,
+    token: String(row?.symbolToken ?? ''),
+    exchange: String(row?.exchange ?? ''),
     ltp,
     change,
     changePct,
-    bid: Number(row?.bidPrice ?? row?.bid ?? 0),
-    ask: Number(row?.askPrice ?? row?.ask ?? 0),
-    volume: Number(row?.tradeVolume ?? row?.volume ?? 0),
-    open: Number(row?.open ?? 0),
-    high: Number(row?.high ?? 0),
-    low: Number(row?.low ?? 0),
+    bid: buy[0]?.price ?? 0,
+    ask: sell[0]?.price ?? 0,
+    volume: n(row?.tradeVolume),
+    open: n(row?.open),
+    high: n(row?.high),
+    low: n(row?.low),
     prevClose,
+    avgPrice: n(row?.avgPrice),
+    high52: n(row?.['52WeekHigh']),
+    low52: n(row?.['52WeekLow']),
+    upperCircuit: n(row?.upperCircuit),
+    lowerCircuit: n(row?.lowerCircuit),
+    totBuy: n(row?.totBuyQuan),
+    totSell: n(row?.totSellQuan),
+    lastQty: n(row?.lastTradeQty),
+    depth: { buy, sell },
+    updatedAt: Date.now(),
   }
+}
+
+const KEY_INDICES = ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX', 'INDIA VIX']
+
+function watchSet(state: LiveState) {
+  const set = new Set<string>(KEY_INDICES)
+  for (const s of useWatchStore.getState().allSymbols()) set.add(s)
+  set.add(useAppStore.getState().selectedSymbol)
+  for (const p of state.positions) set.add(stripSeries(p.tradingsymbol))
+  for (const h of state.holdings) set.add(stripSeries(h.tradingsymbol))
+  for (const p of paperPositions(usePaperStore.getState().fills)) if (p.netQty) set.add(p.symbol)
+  for (const a of useAlertStore.getState().alerts) if (a.active) set.add(a.symbol)
+  return [...set]
+}
+
+let refreshing: Promise<boolean> | null = null
+
+async function tryRefreshSession(): Promise<boolean> {
+  if (refreshing) return refreshing
+  refreshing = (async () => {
+    const s = readAngelSession()
+    if (!s?.refreshToken) return false
+    const res = await apiRefreshSession(s.jwtToken, s.refreshToken)
+    const d = (res.data as any)?.data
+    if (!d?.jwtToken) return false
+    saveAngelSession({ ...s, jwtToken: d.jwtToken, refreshToken: d.refreshToken || s.refreshToken, feedToken: d.feedToken || s.feedToken })
+    return true
+  })().finally(() => {
+    setTimeout(() => (refreshing = null), 30000)
+  })
+  return refreshing
+}
+
+function isSessionError(msg: string) {
+  return /invalid token|token expired|AG8001|AG8002|AB1010|unauthor/i.test(msg)
 }
 
 export const useLiveStore = create<LiveState>((set, get) => ({
   loading: false,
   lastError: '',
   connected: Boolean(readAngelSession()?.jwtToken),
+  lastQuoteAt: 0,
+  quoteMap: {},
   quotes: [],
   indices: [],
+  ticks: {},
   positions: [],
   holdings: [],
   orders: [],
   trades: [],
   rms: null,
   news: [],
-  gainers: [],
-  losers: [],
-  candles: [],
-  candleSymbol: 'RELIANCE',
-
-  refreshCandles: async (symbol: string) => {
-    set({ candleSymbol: symbol })
-    const jwt = jwtFromSession()
-    const ins = bySymbol(symbol)
-    if (!jwt || !ins) {
-      set({ candles: [] })
-      return
-    }
-    const to = new Date()
-    const from = new Date(to.getTime() - 6 * 60 * 60 * 1000)
-    const fmt = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-    const c = await apiCandles(jwt, {
-      exchange: ins.exchange,
-      symboltoken: ins.token,
-      interval: 'FIVE_MINUTE',
-      fromdate: fmt(from),
-      todate: fmt(to),
-    })
-    if (get().candleSymbol !== symbol) return
-    set({ candles: Array.isArray((c.data as any)?.data) ? (c.data as any).data : [] })
-  },
 
   refreshNews: async () => {
     const res = await apiNews()
@@ -120,101 +169,103 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     if (Array.isArray(rows)) set({ news: rows })
   },
 
-  refreshQuotes: async () => {
+  fetchQuotes: async (symbols) => {
     const jwt = jwtFromSession()
-    if (!jwt) {
+    if (!jwt) return []
+    const items = symbols
+      .map((s) => bySymbol(s))
+      .filter(Boolean)
+      .map((i) => ({ exchange: i!.exchange, token: i!.token, symbol: i!.symbol }))
+    if (!items.length) return []
+    let { rows, error } = await apiQuotesBatched(jwt, items)
+    if (!rows.length && error && isSessionError(error) && (await tryRefreshSession())) {
+      ;({ rows, error } = await apiQuotesBatched(jwtFromSession(), items))
+    }
+    if (!rows.length && error) {
+      set({
+        lastError: isSessionError(error) ? 'Your Angel One session has expired. Reconnect to continue.' : error,
+        connected: !isSessionError(error),
+      })
+      return []
+    }
+    const byToken = new Map(items.map((i) => [`${i.exchange}:${i.token}`, i.symbol]))
+    const mapped: LiveQuote[] = []
+    for (const row of rows) {
+      const sym = byToken.get(`${row.exchange}:${row.symbolToken}`)
+      if (sym) mapped.push(mapQuote(sym, row))
+    }
+    const quoteMap = { ...get().quoteMap }
+    const ticks = { ...get().ticks }
+    const now = Date.now()
+    for (const q of mapped) {
+      quoteMap[q.symbol] = q
+      const series = ticks[q.symbol] ? [...ticks[q.symbol]] : []
+      const last = series[series.length - 1]
+      if (!last || last[1] !== q.ltp || now - last[0] > 60000) series.push([now, q.ltp])
+      ticks[q.symbol] = series.slice(-1500)
+    }
+    set({ quoteMap, ticks, connected: true, lastError: '', lastQuoteAt: now })
+    return mapped
+  },
+
+  refreshQuotes: async () => {
+    if (!jwtFromSession()) {
       set({ connected: false, lastError: 'Angel One is not connected.' })
       return
     }
-    const nseTokens = INSTRUMENTS.filter((i) => i.exchange === 'NSE').map((i) => i.token)
-    const bseTokens = INSTRUMENTS.filter((i) => i.exchange === 'BSE').map((i) => i.token)
-    const res = await apiQuotes(jwt, {
-      NSE: nseTokens,
-      ...(bseTokens.length ? { BSE: bseTokens } : {}),
+    await get().fetchQuotes(watchSet(get()))
+    const qm = get().quoteMap
+    const active = useWatchStore.getState()
+    const list = active.lists.find((l) => l.id === active.activeId) ?? active.lists[0]
+    set({
+      quotes: (list?.symbols ?? []).map((s) => qm[s]).filter(Boolean),
+      indices: KEY_INDICES.map((s) => qm[s]).filter(Boolean),
     })
-    const raw = (res.data as any)?.data
-    const fetched = Array.isArray(raw?.fetched)
-      ? raw.fetched
-      : Array.isArray(raw)
-        ? raw
-        : Array.isArray((res.data as any)?.fetched)
-          ? (res.data as any).fetched
-          : []
-    if (!Array.isArray(fetched) || !fetched.length) {
-      const message =
-        (res.data as any)?.message ||
-        (res.data as any)?.errorcode ||
-        'No prices returned. Your Angel One session may have expired.'
-      set({
-        lastError: String(message),
-        connected: !String(message).toLowerCase().includes('token'),
-      })
-      return
-    }
+    useAlertStore.getState().check(qm)
+  },
 
-    const byToken = new Map<string, any>()
-    for (const row of fetched) {
-      const token = String(row.symbolToken || row.symboltoken || row.token || '')
-      if (token) byToken.set(token, row)
-    }
-
-
-    const quotes = equityUniverse()
-      .map((ins) => {
-        const row = byToken.get(ins.token)
-        return row ? mapQuote(ins.symbol, ins.token, ins.exchange, row) : null
-      })
-      .filter(Boolean) as LiveQuote[]
-
-    const indices = indexUniverse()
-      .map((ins) => {
-        const row = byToken.get(ins.token)
-        return row ? mapQuote(ins.symbol, ins.token, ins.exchange, row) : null
-      })
-      .filter(Boolean) as LiveQuote[]
-
-    set({ quotes, indices, connected: true, lastError: '' })
+  refreshPortfolio: async () => {
+    const jwt = jwtFromSession()
+    if (!jwt) return
+    const [holdings, positions, orders, trades, rms] = await Promise.all([
+      apiHoldings(jwt),
+      apiPositions(jwt),
+      apiOrders(jwt),
+      apiTrades(jwt),
+      apiRms(jwt),
+    ])
+    const arr = (r: any) => (Array.isArray(r?.data?.data) ? r.data.data : [])
+    set({
+      holdings: arr(holdings),
+      positions: arr(positions),
+      orders: arr(orders),
+      trades: arr(trades),
+      rms: (rms.data as any)?.data || null,
+    })
   },
 
   refreshAll: async () => {
     const jwt = jwtFromSession()
     set({ loading: true, connected: Boolean(jwt) })
     try {
-      await get().refreshNews()
+      const news = get().refreshNews()
       if (!jwt) {
+        await news
         set({ loading: false, lastError: 'Angel One is not connected.' })
         return
       }
-
-      await get().refreshQuotes()
-
-      const [holdings, positions, orders, trades, rms, gainers, losers] = await Promise.all([
-        apiHoldings(jwt),
-        apiPositions(jwt),
-        apiOrders(jwt),
-        apiTrades(jwt),
-        apiRms(jwt),
-        apiGainersLosers(jwt, 'PercPriceGainers'),
-        apiGainersLosers(jwt, 'PercPriceLosers'),
-      ])
-
-      await get().refreshCandles(get().candleSymbol)
-
-      set({
-        holdings: Array.isArray((holdings.data as any)?.data) ? (holdings.data as any).data : [],
-        positions: Array.isArray((positions.data as any)?.data) ? (positions.data as any).data : [],
-        orders: Array.isArray((orders.data as any)?.data) ? (orders.data as any).data : [],
-        trades: Array.isArray((trades.data as any)?.data) ? (trades.data as any).data : [],
-        rms: (rms.data as any)?.data || null,
-        gainers: Array.isArray((gainers.data as any)?.data) ? (gainers.data as any).data.slice(0, 5) : [],
-        losers: Array.isArray((losers.data as any)?.data) ? (losers.data as any).data.slice(0, 5) : [],
-        loading: false,
-      })
+      await get().refreshPortfolio()
+      await Promise.all([get().refreshQuotes(), news])
+      set({ loading: false })
     } catch (e) {
-      set({
-        loading: false,
-        lastError: e instanceof Error ? e.message : 'Could not refresh data. Try again.',
-      })
+      set({ loading: false, lastError: e instanceof Error ? e.message : 'Could not refresh data. Try again.' })
     }
   },
 }))
+
+/** Re-derive the watchlist rows immediately when the active list changes. */
+useWatchStore.subscribe((s) => {
+  const qm = useLiveStore.getState().quoteMap
+  const list = s.lists.find((l) => l.id === s.activeId) ?? s.lists[0]
+  useLiveStore.setState({ quotes: (list?.symbols ?? []).map((x) => qm[x]).filter(Boolean) })
+})

@@ -1,15 +1,25 @@
 import type { LucideIcon } from 'lucide-react'
 import {
   Activity,
+  BarChart3,
+  Bell,
+  BookOpen,
   Briefcase,
+  Calculator,
   CandlestickChart,
   ClipboardList,
+  Grid3x3,
   Home,
+  Layers,
+  List,
   Newspaper,
+  PieChart,
   Settings,
   ShoppingCart,
   Sparkles,
   Star,
+  Target,
+  TrendingUp,
   Wallet,
 } from 'lucide-react'
 
@@ -22,17 +32,31 @@ export const navGroups: NavGroup[] = [
     label: 'Market',
     items: [
       { to: '/', label: 'Overview', icon: Home },
-      { to: '/markets', label: 'Markets', icon: CandlestickChart },
-      { to: '/watchlists', label: 'Watchlist', icon: Star },
+      { to: '/markets', label: 'Indices', icon: CandlestickChart },
+      { to: '/stocks', label: 'All stocks', icon: List },
+      { to: '/movers', label: 'Top movers', icon: TrendingUp },
+      { to: '/sectors', label: 'Sectors', icon: Grid3x3 },
+      { to: '/derivatives', label: 'F&O', icon: Layers },
+    ],
+  },
+  {
+    label: 'Trade',
+    items: [
       { to: '/trade', label: 'Trade', icon: ShoppingCart },
+      { to: '/watchlists', label: 'Watchlists', icon: Star },
+      { to: '/orders', label: 'Orders', icon: ClipboardList },
+      { to: '/gtt', label: 'GTT orders', icon: Target },
+      { to: '/alerts', label: 'Price alerts', icon: Bell },
     ],
   },
   {
     label: 'Portfolio',
     items: [
       { to: '/positions', label: 'Positions', icon: Briefcase },
-      { to: '/holdings', label: 'Holdings', icon: Wallet },
-      { to: '/orders', label: 'Orders', icon: ClipboardList },
+      { to: '/holdings', label: 'Holdings', icon: PieChart },
+      { to: '/funds', label: 'Funds', icon: Wallet },
+      { to: '/journal', label: 'Journal', icon: BookOpen },
+      { to: '/analytics', label: 'Analytics', icon: BarChart3 },
     ],
   },
   {
@@ -40,12 +64,13 @@ export const navGroups: NavGroup[] = [
     items: [
       { to: '/news', label: 'News', icon: Newspaper },
       { to: '/intelligence', label: 'Insights', icon: Sparkles },
+      { to: '/tools', label: 'Calculators', icon: Calculator },
     ],
   },
   {
     label: 'System',
     items: [
-      { to: '/alerts', label: 'Status', icon: Activity },
+      { to: '/status', label: 'Status', icon: Activity },
       { to: '/settings', label: 'Settings', icon: Settings },
     ],
   },
@@ -58,10 +83,15 @@ export const pageTitles: Record<string, string> = {
   '/onboarding': 'Get started',
 }
 
+export function titleFor(path: string) {
+  if (path.startsWith('/stock/')) return decodeURIComponent(path.slice(7))
+  return pageTitles[path] ?? 'TRADER'
+}
+
 export const mobileTabs: NavItem[] = [
   { to: '/', label: 'Overview', icon: Home },
-  { to: '/markets', label: 'Markets', icon: CandlestickChart },
+  { to: '/movers', label: 'Movers', icon: TrendingUp },
   { to: '/trade', label: 'Trade', icon: ShoppingCart },
-  { to: '/news', label: 'News', icon: Newspaper },
+  { to: '/watchlists', label: 'Watchlist', icon: Star },
   { to: '/positions', label: 'Portfolio', icon: Briefcase },
 ]

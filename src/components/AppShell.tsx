@@ -1,5 +1,7 @@
-import { Outlet, Navigate, useLocation } from 'react-router-dom'
+import { Outlet, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect } from 'react'
+import { loadInstruments } from '@/lib/instruments'
+import { Toaster } from './market'
 import { useAppStore } from '@/store/appStore'
 import { useLiveStore } from '@/store/liveStore'
 import { loadSettingsFromSupabase } from '@/lib/supabaseSync'
@@ -21,28 +23,57 @@ export function AppShell() {
     setAngelConnected,
   } = useAppStore()
   const refreshAll = useLiveStore((s) => s.refreshAll)
-  const refreshQuotes = useLiveStore((s) => s.refreshQuotes)
   const location = useLocation()
+  const navigate = useNavigate()
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark')
   }, [theme])
 
   useEffect(() => {
+    loadInstruments()
     const session = readAngelSession()
     setAngelConnected(Boolean(session?.jwtToken))
     refreshAll()
+    const live = () => Boolean(readAngelSession()?.jwtToken) && document.visibilityState === 'visible'
     const quoteTimer = setInterval(() => {
-      if (readAngelSession()?.jwtToken) refreshQuotes()
+      if (live()) useLiveStore.getState().refreshQuotes()
     }, 5000)
+    const portfolioTimer = setInterval(() => {
+      if (live()) useLiveStore.getState().refreshPortfolio()
+    }, 30000)
     const newsTimer = setInterval(() => {
-      useLiveStore.getState().refreshNews()
-    }, 60000)
+      if (document.visibilityState === 'visible') useLiveStore.getState().refreshNews()
+    }, 120000)
+    const onVisible = () => {
+      if (live()) useLiveStore.getState().refreshQuotes()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       clearInterval(quoteTimer)
+      clearInterval(portfolioTimer)
       clearInterval(newsTimer)
+      document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [refreshAll, refreshQuotes, setAngelConnected])
+  }, [refreshAll, setAngelConnected])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (e.ctrlKey || e.metaKey || e.altKey || t.closest('input, textarea, select, [contenteditable="true"]')) return
+      const sym = useAppStore.getState().selectedSymbol
+      if (e.key === '/') {
+        e.preventDefault()
+        useAppStore.getState().setCommandOpen(true)
+      } else if (e.key === 'b') navigate(`/trade?side=BUY&symbol=${encodeURIComponent(sym)}`)
+      else if (e.key === 's') navigate(`/trade?side=SELL&symbol=${encodeURIComponent(sym)}`)
+      else if (e.key === 'w') navigate('/watchlists')
+      else if (e.key === 'm') navigate('/movers')
+      else if (e.key === 'p') navigate('/positions')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [navigate])
 
   useEffect(() => {
     loadSettingsFromSupabase().then((remote) => {
@@ -91,6 +122,7 @@ export function AppShell() {
       <MobileNav />
       <MobileDrawer />
       <CommandPalette />
+      <Toaster />
     </div>
   )
 }

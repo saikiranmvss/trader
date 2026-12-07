@@ -79,6 +79,20 @@ export function marketSession() {
   return { label: 'Market open', open: true }
 }
 
+export function marketCountdown() {
+  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }))
+  const mins = now.getHours() * 60 + now.getMinutes()
+  const open = 9 * 60 + 15
+  const close = 15 * 60 + 30
+  const day = now.getDay()
+  const fmt = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`)
+  const weekday = day >= 1 && day <= 5
+  if (weekday && mins >= open && mins < close) return `Closes in ${fmt(close - mins)}`
+  if (weekday && mins < open) return `Opens in ${fmt(open - mins)}`
+  const next = day === 5 || day === 6 ? 'Monday' : day === 0 ? 'Monday' : 'tomorrow'
+  return `Opens ${next} at 9:15 AM`
+}
+
 type Tone = 'default' | 'buy' | 'sell' | 'warn' | 'accent'
 
 export function orderStatus(raw: unknown): { label: string; tone: Tone } {

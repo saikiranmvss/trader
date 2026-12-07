@@ -20,32 +20,19 @@ export const onRequestPost = async (context: { request: Request; env: AngelEnv }
     payload?: unknown
   }
 
-  const allowed = [
-    '/rest/secure/angelbroking/user/v1/getProfile',
-    '/rest/secure/angelbroking/user/v1/getRMS',
-    '/rest/secure/angelbroking/portfolio/v1/getHolding',
-    '/rest/secure/angelbroking/portfolio/v1/getAllHolding',
-    '/rest/secure/angelbroking/order/v1/getPosition',
-    '/rest/secure/angelbroking/order/v1/getOrderBook',
-    '/rest/secure/angelbroking/order/v1/getTradeBook',
-    '/rest/secure/angelbroking/order/v1/placeOrder',
-    '/rest/secure/angelbroking/order/v1/modifyOrder',
-    '/rest/secure/angelbroking/order/v1/cancelOrder',
-    '/rest/secure/angelbroking/order/v1/getLtpData',
-    '/rest/secure/angelbroking/order/v1/searchScrip',
-    '/rest/secure/angelbroking/market/v1/quote',
-    '/rest/secure/angelbroking/historical/v1/getCandleData',
-    '/rest/secure/angelbroking/marketData/v1/gainersLosers',
-    '/rest/secure/angelbroking/marketData/v1/nseIntraday',
-    '/rest/secure/angelbroking/marketData/v1/bseIntraday',
-  ]
+  const allowed =
+    typeof body.path === 'string' &&
+    !body.path.includes('..') &&
+    (body.path.startsWith('/rest/secure/angelbroking/') ||
+      body.path === '/rest/auth/angelbroking/jwt/v1/generateTokens')
 
-  if (!body.path || !allowed.includes(body.path)) {
-    return json({ status: false, message: 'Path not allowed', allowed }, 400)
+  if (!allowed) {
+    return json({ status: false, message: 'Path not allowed' }, 400)
   }
+  const target = body.path as string
 
   const method = (body.method || (body.payload ? 'POST' : 'GET')).toUpperCase()
-  let path = body.path
+  let path = target
   if (method === 'GET' && body.payload && typeof body.payload === 'object') {
     const qs = new URLSearchParams(
       Object.entries(body.payload as Record<string, string>).map(([k, v]) => [k, String(v)]),
@@ -66,9 +53,9 @@ export const onRequestPost = async (context: { request: Request; env: AngelEnv }
       ...(typeof result.data === 'object' && result.data ? result.data : { data: result.data }),
       _httpStatus: result.httpStatus,
       _note:
-        body.path.includes('placeOrder') ||
-        body.path.includes('modifyOrder') ||
-        body.path.includes('cancelOrder')
+        target.includes('placeOrder') ||
+        target.includes('modifyOrder') ||
+        target.includes('cancelOrder')
           ? 'Angel may reject orders if Cloudflare egress IP ≠ your registered static IP'
           : undefined,
     },

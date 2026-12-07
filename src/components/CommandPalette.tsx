@@ -1,7 +1,7 @@
 import { Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { INSTRUMENTS } from '@/lib/instruments'
+import { searchInstruments, useInstrumentsReady } from '@/lib/instruments'
 import { navItems } from '@/nav'
 import { useAppStore } from '@/store/appStore'
 
@@ -11,6 +11,7 @@ export function CommandPalette() {
   const { commandOpen, setCommandOpen, setSelectedSymbol } = useAppStore()
   const [q, setQ] = useState('')
   const navigate = useNavigate()
+  const ready = useInstrumentsReady()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -26,21 +27,20 @@ export function CommandPalette() {
 
   const results = useMemo<Result[]>(() => {
     const query = q.trim().toLowerCase()
-    const stocks: Result[] = INSTRUMENTS.filter(
-      (s) => !query || s.symbol.toLowerCase().includes(query) || s.name.toLowerCase().includes(query),
-    ).map((s) => ({
-      key: `s-${s.symbol}`,
+    const stocks: Result[] = (query ? searchInstruments(query, 8) : []).map((s) => ({
+      key: `s-${s.exchange}-${s.token}`,
       type: 'stock',
       label: s.symbol,
-      detail: `${s.name} · ${s.exchange}`,
-      path: '/markets',
+      detail: `${s.name} · ${s.kind === 'I' ? 'Index' : s.exchange}`,
+      path: `/stock/${encodeURIComponent(s.symbol)}`,
       symbol: s.symbol,
     }))
     const pages: Result[] = navItems
       .filter((r) => !query || r.label.toLowerCase().includes(query))
       .map((r) => ({ key: `p-${r.to}`, type: 'page', label: r.label, detail: 'Page', path: r.to }))
-    return [...stocks.slice(0, 8), ...pages].slice(0, 12)
-  }, [q])
+    return [...stocks, ...pages].slice(0, 14)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, ready])
 
   if (!commandOpen) return null
 
@@ -67,7 +67,7 @@ export function CommandPalette() {
           <input
             autoFocus
             className="w-full bg-transparent py-4 text-[17px] outline-none"
-            placeholder="Search stocks and pages"
+            placeholder="Search 5,800+ stocks, indices and pages"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {

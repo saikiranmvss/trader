@@ -2,6 +2,7 @@ import { ExternalLink } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RefreshButton } from '@/components/PageBits'
+import { AlertButton, WatchButton } from '@/components/market'
 import { Button, Card, Chip, EmptyState, PageHeader, Segmented } from '@/components/ui'
 import { impactLabel, timeAgo } from '@/lib/format'
 import { bySymbol } from '@/lib/instruments'
@@ -184,13 +185,15 @@ export function News() {
                 {current.related.length ? (
                   current.related.map((r) => (
                     <div key={r.symbol} className="list-row">
-                      <div className="min-w-0">
+                      <button type="button" className="min-w-0 text-left" onClick={() => navigate(`/stock/${encodeURIComponent(r.symbol)}`)}>
                         <div className="list-row-label font-medium">{bySymbol(r.symbol)?.name ?? r.symbol}</div>
                         <div className="list-row-desc">
                           {r.symbol} · {biasLabel[r.bias]}
                         </div>
-                      </div>
-                      <div className="flex gap-2">
+                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <WatchButton symbol={r.symbol} size="icon" />
+                        <AlertButton symbol={r.symbol} />
                         <Button size="sm" variant="buy" onClick={() => trade(r.symbol, 'BUY')}>
                           Buy
                         </Button>

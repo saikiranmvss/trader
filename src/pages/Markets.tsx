@@ -1,238 +1,104 @@
-import clsx from 'clsx'
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { IndexStrip } from '@/components/IndexStrip'
-import { ConnectNotice, ErrorNotice, RefreshButton } from '@/components/PageBits'
-import { Button, Card, Change, EmptyState, PageHeader, Segmented, Stat } from '@/components/ui'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ConnectNotice, ErrorNotice } from '@/components/PageBits'
+import { PriceChart } from '@/components/PriceChart'
+import { Card, Change, PageHeader } from '@/components/ui'
+import { inr, marketCountdown, marketSession } from '@/lib/format'
 import { bySymbol } from '@/lib/instruments'
-import { compact, inr, toNum } from '@/lib/format'
-import { useAppStore } from '@/store/appStore'
-import { useLiveStore } from '@/store/liveStore'
+import { useQuotesFor } from '@/lib/hooks'
 
-function candleTime(c: number[] | string[]) {
-  const d = new Date(String(c[0]))
-  return Number.isFinite(d.getTime())
-    ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
-    : ''
-}
+const GROUPS: { title: string; symbols: string[] }[] = [
+  { title: 'Key indices', symbols: ['NIFTY', 'SENSEX', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'INDIA VIX'] },
+  {
+    title: 'Broad market',
+    symbols: [
+      'NIFTYNXT50',
+      'NIFTY 100',
+      'NIFTY 200',
+      'NIFTY 500',
+      'NIFTY MIDCAP 100',
+      'NIFTY MIDCAP 150',
+      'NIFTY SMLCAP 100',
+      'NIFTY SMLCAP 250',
+      'NIFTY MIDSML 400',
+      'NIFTY50 EQL WGT',
+    ],
+  },
+  { title: 'BSE', symbols: ['BSE100', 'BSE200', 'BSE500', 'LRGCAP', 'MIDCAP', 'SMLCAP', 'BANKEX', 'SNSX50'] },
+]
 
 export function Markets() {
-  const navigate = useNavigate()
-  const { selectedSymbol, setSelectedSymbol } = useAppStore()
-  const { quotes, gainers, losers, candles, candleSymbol, refreshCandles, connected } = useLiveStore()
-  const [movers, setMovers] = useState<'gainers' | 'losers'>('gainers')
-
-  const q = quotes.find((x) => x.symbol === selectedSymbol) || quotes[0]
-  const ins = bySymbol(q?.symbol ?? selectedSymbol)
-
-  useEffect(() => {
-    if (connected && q?.symbol && q.symbol !== candleSymbol) void refreshCandles(q.symbol)
-  }, [connected, q?.symbol, candleSymbol, refreshCandles])
-
-  const chart = useMemo(() => {
-    const closes = candles.map((c) => Number(c[4] ?? c[1] ?? 0)).filter(Boolean)
-    if (closes.length < 2) return null
-    const min = Math.min(...closes)
-    const max = Math.max(...closes)
-    const pts = closes.map((v, i) => {
-      const x = (i / (closes.length - 1)) * 100
-      const y = 4 + (1 - (v - min) / (max - min || 1)) * 88
-      return `${x.toFixed(2)},${y.toFixed(2)}`
-    })
-    return {
-      line: pts.join(' '),
-      area: `0,100 ${pts.join(' ')} 100,100`,
-      up: closes[closes.length - 1] >= closes[0],
-      start: candleTime(candles[0]),
-      end: candleTime(candles[candles.length - 1]),
-      high: max,
-      low: min,
-    }
-  }, [candles])
-
-  const moverRows = movers === 'gainers' ? gainers : losers
-  const color = chart?.up ?? (q?.changePct ?? 0) >= 0 ? 'var(--buy)' : 'var(--sell)'
+  const [selected, setSelected] = useState('NIFTY')
+  const { quoteMap } = useQuotesFor(
+    GROUPS.flatMap((g) => g.symbols),
+    10000,
+  )
+  const q = quoteMap[selected]
+  const session = marketSession()
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Markets" subtitle="Live NSE and BSE prices from Angel One." actions={<RefreshButton />} />
-
+      <PageHeader
+        title="Markets"
+        subtitle={`${session.label}. ${marketCountdown()}.`}
+        actions={
+          <Link to="/stocks" className="btn btn-sm">
+            Browse all stocks
+          </Link>
+        }
+      />
       <ConnectNotice />
       <ErrorNotice />
 
-      <IndexStrip />
-
-      <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
-        <Card
-          title={ins?.name ?? 'Select a stock'}
-          subtitle={q ? `${q.symbol} · ${q.exchange}` : undefined}
-          action={
-            q ? (
-              <>
-                <Button size="sm" variant="buy" onClick={() => navigate(`/trade?side=BUY&symbol=${q.symbol}`)}>
-                  Buy
-                </Button>
-                <Button size="sm" variant="sell" onClick={() => navigate(`/trade?side=SELL&symbol=${q.symbol}`)}>
-                  Sell
-                </Button>
-              </>
-            ) : null
-          }
-        >
-          {!q ? (
-            <EmptyState
-              title="No prices yet"
-              description={connected ? 'Loading live prices…' : 'Connect Angel One to see live prices and charts.'}
-            />
-          ) : (
-            <>
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="mono text-[36px] font-semibold leading-none tracking-[-0.03em]">{inr(q.ltp)}</span>
-                <span className="text-[15px]">
-                  <Change value={q.change} pctValue={q.changePct} />
-                </span>
-                <span className="ty-footnote" style={{ color: 'var(--text-soft)' }}>
-                  Today
-                </span>
-              </div>
-
-              <div className="mt-5">
-                {chart ? (
-                  <>
-                    <svg
-                      viewBox="0 0 100 100"
-                      preserveAspectRatio="none"
-                      className="h-56 w-full md:h-64"
-                      role="img"
-                      aria-label={`${q.symbol} intraday price chart`}
-                    >
-                      <defs>
-                        <linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1">
-                          <stop offset="0%" stopColor={color} stopOpacity="0.18" />
-                          <stop offset="100%" stopColor={color} stopOpacity="0" />
-                        </linearGradient>
-                      </defs>
-                      <polygon points={chart.area} fill="url(#chartFill)" />
-                      <polyline
-                        points={chart.line}
-                        fill="none"
-                        stroke={color}
-                        strokeWidth="2"
-                        vectorEffect="non-scaling-stroke"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <div className="mt-1 flex justify-between ty-caption" style={{ color: 'var(--text-soft)' }}>
-                      <span>{chart.start}</span>
-                      <span>5-minute intervals</span>
-                      <span>{chart.end}</span>
-                    </div>
-                  </>
-                ) : (
-                  <div
-                    className="flex h-56 items-center justify-center rounded-2xl ty-subhead md:h-64"
-                    style={{ background: 'var(--surface-2)', color: 'var(--text-soft)' }}
-                  >
-                    Intraday chart isn't available right now.
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-5 grid grid-cols-2 gap-4 border-t pt-5 sm:grid-cols-3 lg:grid-cols-6" style={{ borderColor: 'var(--border)' }}>
-                <Stat label="Open" value={<span className="mono text-[17px]">{inr(q.open)}</span>} />
-                <Stat label="High" value={<span className="mono text-[17px]">{inr(q.high)}</span>} />
-                <Stat label="Low" value={<span className="mono text-[17px]">{inr(q.low)}</span>} />
-                <Stat label="Prev. close" value={<span className="mono text-[17px]">{inr(q.prevClose)}</span>} />
-                <Stat label="Volume" value={<span className="mono text-[17px]">{compact(q.volume)}</span>} />
-                <Stat
-                  label="Bid / Ask"
-                  value={
-                    <span className="mono text-[17px]">
-                      {q.bid ? inr(q.bid) : '—'} / {q.ask ? inr(q.ask) : '—'}
-                    </span>
-                  }
-                />
-              </div>
-            </>
-          )}
-        </Card>
-
-        <Card title="Stocks" subtitle={quotes.length ? `${quotes.length} tracked` : undefined} bodyClassName="!py-1 max-h-[560px] overflow-y-auto">
-          {quotes.length ? (
-            quotes.map((s) => (
-              <button
-                key={s.symbol}
-                type="button"
-                onClick={() => setSelectedSymbol(s.symbol)}
-                className={clsx('list-row -mx-2 w-[calc(100%+1rem)] rounded-xl px-2 text-left transition')}
-                style={s.symbol === q?.symbol ? { background: 'var(--surface-2)' } : undefined}
-              >
-                <div className="min-w-0">
-                  <div className="list-row-label font-medium">{s.symbol}</div>
-                  <div className="list-row-desc truncate">{bySymbol(s.symbol)?.name}</div>
-                </div>
-                <div className="text-right">
-                  <div className="mono text-[15px]">{inr(s.ltp)}</div>
-                  <div className="text-[13px]">
-                    <Change pctValue={s.changePct} />
-                  </div>
-                </div>
-              </button>
-            ))
-          ) : (
-            <EmptyState title="No stocks loaded" description="Prices load after you connect Angel One." />
-          )}
-        </Card>
-      </div>
-
       <Card
-        title="Top movers"
-        subtitle="F&O segment, ranked by percentage change"
+        title={bySymbol(selected)?.name ?? selected}
+        subtitle={q ? undefined : 'Select any index below to chart it'}
         action={
-          <Segmented
-            value={movers}
-            onChange={setMovers}
-            options={[
-              { id: 'gainers', label: 'Gainers' },
-              { id: 'losers', label: 'Losers' },
-            ]}
-          />
+          <Link to={`/stock/${encodeURIComponent(selected)}`} className="text-[14px]" style={{ color: 'var(--accent)' }}>
+            Full details
+          </Link>
         }
-        bodyClassName="!pt-0"
       >
-        {moverRows.length ? (
-          <div className="scroll-x">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Instrument</th>
-                  <th className="num">Price</th>
-                  <th className="num">Change</th>
-                </tr>
-              </thead>
-              <tbody>
-                {moverRows.map((g: any, i: number) => {
-                  const p = toNum(g.percentChange ?? g.pChange ?? g.changePercent)
-                  return (
-                    <tr key={g.tradingSymbol || g.symbol || i}>
-                      <td className="font-medium">{g.tradingSymbol || g.symbol}</td>
-                      <td className="num mono">{inr(toNum(g.ltp))}</td>
-                      <td className="num">
-                        <Change pctValue={p} />
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+        {q ? (
+          <div className="mb-4 flex flex-wrap items-baseline gap-x-3">
+            <span className="mono text-[32px] font-semibold leading-none tracking-[-0.028em]">{inr(q.ltp)}</span>
+            <span className="text-[15px]">
+              <Change value={q.change} pctValue={q.changePct} />
+            </span>
           </div>
-        ) : (
-          <EmptyState
-            title="No movers to show"
-            description={connected ? 'Angel One returns movers during market hours.' : 'Connect Angel One to see top movers.'}
-          />
-        )}
+        ) : null}
+        <PriceChart symbol={selected} height={340} />
       </Card>
+
+      {GROUPS.map((g) => (
+        <section key={g.title}>
+          <h2 className="ty-headline mb-3 px-1">{g.title}</h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {g.symbols.map((s) => {
+              const iq = quoteMap[s]
+              const active = s === selected
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => {
+                    setSelected(s)
+                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                  }}
+                  className="ticker-card !min-w-0 text-left transition hover:bg-[var(--surface-2)]"
+                  style={active ? { outline: '2px solid var(--accent)', outlineOffset: -1 } : undefined}
+                >
+                  <div className="truncate ty-footnote font-medium" style={{ color: 'var(--text-muted)' }}>
+                    {bySymbol(s)?.name ?? s}
+                  </div>
+                  <div className="mono mt-1.5 text-[19px] font-semibold leading-tight tracking-[-0.02em]">{iq ? inr(iq.ltp) : '—'}</div>
+                  <div className="mt-0.5 text-[13px]">{iq ? <Change pctValue={iq.changePct} /> : <span style={{ color: 'var(--text-soft)' }}>—</span>}</div>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   )
 }

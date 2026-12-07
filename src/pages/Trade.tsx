@@ -6,10 +6,15 @@ import { confirmModeSwitch } from '@/components/Header'
 import { Button, Card, Change, Chip, EmptyState, Field, ListRow, Notice, PageHeader, Stat, Switch } from '@/components/ui'
 import { apiCancelOrder, apiPlaceOrder } from '@/lib/api'
 import { jwtFromSession } from '@/lib/angel'
-import { bySymbol, equityUniverse } from '@/lib/instruments'
+import { bySymbol, INSTRUMENTS } from '@/lib/instruments'
 import { inr, money, orderStatus, sideLabel, toNum } from '@/lib/format'
+import { useQuotesFor } from '@/lib/hooks'
+import { PriceChart } from '@/components/PriceChart'
+import { StockSearch, WatchButton } from '@/components/market'
 import { useAppStore } from '@/store/appStore'
+import { useJournalStore } from '@/store/journalStore'
 import { useLiveStore } from '@/store/liveStore'
+import { paperPositions, usePaperStore } from '@/store/paperStore'
 
 type Side = 'BUY' | 'SELL'
 type OrderType = 'LIMIT' | 'MARKET' | 'STOPLOSS_LIMIT' | 'STOPLOSS_MARKET'
@@ -35,8 +40,12 @@ function isOpenOrder(o: any) {
 
 export function Trade() {
   const { selectedSymbol, setSelectedSymbol, risk, setRisk, tradeMode, setTradeMode } = useAppStore()
-  const { quotes, orders, positions, rms, refreshAll, connected } = useLiveStore()
+  const { orders, positions, rms, refreshAll, connected } = useLiveStore()
+  const paperFills = usePaperStore((s) => s.fills)
+  const addPaperFill = usePaperStore((s) => s.addFill)
+  const addJournal = useJournalStore((s) => s.add)
   const [params] = useSearchParams()
+  const [thesis, setThesis] = useState('')
 
   const [side, setSide] = useState<Side>(params.get('side') === 'SELL' ? 'SELL' : 'BUY')
   const [orderType, setOrderType] = useState<OrderType>('LIMIT')
@@ -54,8 +63,10 @@ export function Trade() {
     if (s && bySymbol(s)) setSelectedSymbol(s)
   }, [params, setSelectedSymbol])
 
-  const ins = bySymbol(selectedSymbol) ?? equityUniverse()[0]
-  const q = quotes.find((x) => x.symbol === ins.symbol)
+  const picked = bySymbol(selectedSymbol)
+  const ins = picked && picked.kind === 'E' ? picked : INSTRUMENTS.find((i) => i.symbol === 'RELIANCE')!
+  const { quoteMap } = useQuotesFor([ins.symbol], 3000)
+  const q = quoteMap[ins.symbol]
   const ltp = q?.ltp ?? 0
 
   useEffect(() => {
@@ -74,7 +85,13 @@ export function Trade() {
   const rewardAmt = tp ? Math.abs(tp - entry) * qty : 0
   const rr = riskAmt > 0 ? rewardAmt / riskAmt : 0
   const perTradeLimit = (risk.maxDailyLoss * risk.maxRiskPct) / 100
-  const openPositions = positions.filter((p: any) => toNum(p.netqty) !== 0).length
+  const openPositions =
+    tradeMode === 'paper'
+      ? paperPositions(paperFills).filter((p) => p.netQty !== 0).length
+      : positions.filter((p: any) => toNum(p.netqty) !== 0).length
+  const perShareRisk = sl ? Math.abs(entry - sl) : 0
+  const sizedQty = perShareRisk ? Math.max(1, Math.floor(perTradeLimit / perShareRisk)) : 0
+  const nudge = (pct: number) => setPrice((p) => Number((p * (1 + pct / 100)).toFixed(2)))
 
   const issues = useMemo(() => {
     const list: string[] = []
@@ -94,11 +111,26 @@ export function Trade() {
 
   async function submit() {
     setResult(null)
+    const logJournal = () =>
+      addJournal({
+        symbol: ins.symbol,
+        side,
+        qty,
+        entry,
+        stop: sl,
+        target: tp,
+        thesis,
+        tags: [],
+        mode: tradeMode,
+      })
     if (tradeMode === 'paper') {
+      addPaperFill({ symbol: ins.symbol, side, qty, price: entry, product })
+      logJournal()
       setResult({
         tone: 'info',
-        text: `Paper order recorded: ${sideLabel(side)} ${qty} ${ins.symbol} at ${money(entry)}. No real order was sent.`,
+        text: `Paper order filled: ${sideLabel(side)} ${qty} ${ins.symbol} at ${money(entry)}. Saved to your journal. No real order was sent.`,
       })
+      setThesis('')
       setStep('details')
       return
     }
@@ -126,7 +158,9 @@ export function Trade() {
     setBusy(false)
     const data = res.data as any
     if (data?.status && data?.data?.orderid) {
-      setResult({ tone: 'ok', text: `Order placed. Order ID ${data.data.orderid}.` })
+      logJournal()
+      setThesis('')
+      setResult({ tone: 'ok', text: `Order placed. Order ID ${data.data.orderid}. Saved to your journal.` })
       setStep('details')
       await refreshAll()
     } else {
@@ -189,28 +223,32 @@ export function Trade() {
           title={step === 'details' ? 'New order' : 'Review order'}
           subtitle={step === 'details' ? 'Step 1 of 2' : 'Step 2 of 2'}
         >
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-            <Field label="Stock" className="w-full sm:w-64">
-              <select
-                className="field"
-                value={ins.symbol}
-                onChange={(e) => {
-                  setSelectedSymbol(e.target.value)
-                  setStep('details')
-                }}
-              >
-                {equityUniverse().map((s) => (
-                  <option key={s.symbol} value={s.symbol}>
-                    {s.name} ({s.symbol})
-                  </option>
-                ))}
-              </select>
-            </Field>
+          <StockSearch
+            kind="E"
+            placeholder="Search any stock to trade"
+            onSelect={(i) => {
+              setSelectedSymbol(i.symbol)
+              setStep('details')
+            }}
+          />
+          <div className="mb-5 mt-4 flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="ty-title3">{ins.symbol}</span>
+                <span className="chip">{ins.exchange}</span>
+                <WatchButton symbol={ins.symbol} size="icon" />
+              </div>
+              <div className="ty-footnote truncate" style={{ color: 'var(--text-soft)' }}>
+                {ins.name}
+              </div>
+            </div>
             <div className="text-right">
-              <div className="stat-label">Last price</div>
               <div className="mono text-[28px] font-semibold leading-tight tracking-[-0.026em]">{ltp ? inr(ltp) : '—'}</div>
               {q ? <Change value={q.change} pctValue={q.changePct} /> : null}
             </div>
+          </div>
+          <div className="mb-5">
+            <PriceChart symbol={ins.symbol} height={120} compact />
           </div>
 
           <div className="mb-5 grid grid-cols-2 gap-1 rounded-full p-[3px]" style={{ background: 'var(--surface-2)' }}>
@@ -254,16 +292,24 @@ export function Trade() {
                     ))}
                   </select>
                 </Field>
-                <Field label="Quantity" hint="Number of shares">
-                  <input
-                    className="field mono"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    step={1}
-                    value={qty}
-                    onChange={(e) => setQty(Number(e.target.value))}
-                  />
+                <Field
+                  label="Quantity"
+                  hint={sizedQty ? `Your risk limit allows up to ${sizedQty.toLocaleString('en-IN')} shares` : 'Number of shares'}
+                >
+                  <div className="flex gap-2">
+                    <input
+                      className="field mono"
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      step={1}
+                      value={qty}
+                      onChange={(e) => setQty(Number(e.target.value))}
+                    />
+                    <Button size="sm" className="shrink-0" disabled={!sizedQty} onClick={() => setQty(sizedQty)}>
+                      Size by risk
+                    </Button>
+                  </div>
                 </Field>
                 <Field label="Limit price (₹)" hint={isMarket ? 'Executes at the best available price' : undefined}>
                   <input
@@ -276,6 +322,19 @@ export function Trade() {
                     placeholder={isMarket ? 'Market price' : ''}
                     onChange={(e) => setPrice(Number(e.target.value))}
                   />
+                  {!isMarket ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5 whitespace-nowrap">
+                      {[-1, -0.5, 0.5, 1].map((p) => (
+                        <button key={p} type="button" className="chip" onClick={() => nudge(p)}>
+                          {p > 0 ? '+' : '−'}
+                          {Math.abs(p)}%
+                        </button>
+                      ))}
+                      <button type="button" className="chip" disabled={!ltp} onClick={() => setPrice(Number(ltp.toFixed(2)))}>
+                        Last price
+                      </button>
+                    </div>
+                  ) : null}
                 </Field>
                 <Field
                   label="Stop-loss (₹)"
@@ -299,6 +358,9 @@ export function Trade() {
                     value={tp || ''}
                     onChange={(e) => setTp(Number(e.target.value))}
                   />
+                </Field>
+                <Field label="Trade note (optional)" hint="Saved to your journal with the order" className="sm:col-span-2">
+                  <input className="field" value={thesis} placeholder="Why are you taking this trade?" onChange={(e) => setThesis(e.target.value)} />
                 </Field>
               </div>
 

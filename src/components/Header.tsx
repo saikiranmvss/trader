@@ -2,7 +2,7 @@ import { Menu, Moon, Search, Sun } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { istNow, marketSession } from '@/lib/format'
-import { pageTitles } from '@/nav'
+import { titleFor } from '@/nav'
 import { useAppStore } from '@/store/appStore'
 import { useLiveStore } from '@/store/liveStore'
 import { Button, Chip } from './ui'
@@ -46,7 +46,7 @@ export function Header() {
         <div className="min-w-0 shrink-0">
           <div className="ty-headline truncate">
             <span className="md:hidden">TRADER</span>
-            <span className="hidden md:inline">{pageTitles[location.pathname] ?? 'TRADER'}</span>
+            <span className="hidden md:inline">{titleFor(location.pathname)}</span>
           </div>
         </div>
 

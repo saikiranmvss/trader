@@ -102,26 +102,6 @@ async function newsHandler() {
   return { status: true, data: items, count: items.length }
 }
 
-const allowed = new Set([
-  '/rest/secure/angelbroking/user/v1/getProfile',
-  '/rest/secure/angelbroking/user/v1/getRMS',
-  '/rest/secure/angelbroking/portfolio/v1/getHolding',
-  '/rest/secure/angelbroking/portfolio/v1/getAllHolding',
-  '/rest/secure/angelbroking/order/v1/getPosition',
-  '/rest/secure/angelbroking/order/v1/getOrderBook',
-  '/rest/secure/angelbroking/order/v1/getTradeBook',
-  '/rest/secure/angelbroking/order/v1/placeOrder',
-  '/rest/secure/angelbroking/order/v1/modifyOrder',
-  '/rest/secure/angelbroking/order/v1/cancelOrder',
-  '/rest/secure/angelbroking/order/v1/getLtpData',
-  '/rest/secure/angelbroking/order/v1/searchScrip',
-  '/rest/secure/angelbroking/market/v1/quote',
-  '/rest/secure/angelbroking/historical/v1/getCandleData',
-  '/rest/secure/angelbroking/marketData/v1/gainersLosers',
-  '/rest/secure/angelbroking/marketData/v1/nseIntraday',
-  '/rest/secure/angelbroking/marketData/v1/bseIntraday',
-])
-
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(res, 200, { ok: true })
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`)
@@ -143,7 +123,11 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req)
       const jwt = req.headers['x-angel-jwt']
       const apiKey = req.headers['x-angel-api-key'] || env.VITE_ANGEL_API_KEY || env.ANGEL_API_KEY
-      if (!allowed.has(body.path)) return send(res, 400, { status: false, message: 'Path not allowed' })
+      const ok =
+        typeof body.path === 'string' &&
+        !body.path.includes('..') &&
+        (body.path.startsWith('/rest/secure/angelbroking/') || body.path === '/rest/auth/angelbroking/jwt/v1/generateTokens')
+      if (!ok) return send(res, 400, { status: false, message: 'Path not allowed' })
       const method = (body.method || (body.payload ? 'POST' : 'GET')).toUpperCase()
       const out = await angel(body.path, {
         apiKey,

@@ -100,6 +100,68 @@ export async function apiCandles(
   return apiAngel(jwt, '/rest/secure/angelbroking/historical/v1/getCandleData', input, 'POST')
 }
 
-export async function apiGainersLosers(jwt: string, datatype = 'PercPriceGainers') {
-  return apiAngel(jwt, '/rest/secure/angelbroking/marketData/v1/gainersLosers', { datatype }, 'POST')
+export async function apiGainersLosers(jwt: string, datatype = 'PercPriceGainers', expirytype = 'NEAR') {
+  return apiAngel(jwt, '/rest/secure/angelbroking/marketData/v1/gainersLosers', { datatype, expirytype }, 'POST')
+}
+
+export async function apiModifyOrder(jwt: string, order: Record<string, string>) {
+  return apiAngel(jwt, '/rest/secure/angelbroking/order/v1/modifyOrder', order, 'POST')
+}
+
+export async function apiConvertPosition(jwt: string, body: Record<string, string>) {
+  return apiAngel(jwt, '/rest/secure/angelbroking/order/v1/convertPosition', body, 'POST')
+}
+
+export async function apiPutCallRatio(jwt: string) {
+  return apiAngel(jwt, '/rest/secure/angelbroking/marketData/v1/putCallRatio', undefined, 'GET')
+}
+
+export async function apiOIBuildup(jwt: string, datatype: string, expirytype = 'NEAR') {
+  return apiAngel(jwt, '/rest/secure/angelbroking/marketData/v1/OIBuildup', { datatype, expirytype }, 'POST')
+}
+
+export async function apiGttList(jwt: string) {
+  return apiAngel(
+    jwt,
+    '/rest/secure/angelbroking/gtt/v1/ruleList',
+    { status: ['NEW', 'CANCELLED', 'ACTIVE', 'SENTTOEXCHANGE', 'FORALL'], page: 1, count: 50 },
+    'POST',
+  )
+}
+
+export async function apiGttCreate(jwt: string, rule: Record<string, string | number>) {
+  return apiAngel(jwt, '/rest/secure/angelbroking/gtt/v1/createRule', rule, 'POST')
+}
+
+export async function apiGttCancel(jwt: string, rule: { id: string; symboltoken: string; exchange: string }) {
+  return apiAngel(jwt, '/rest/secure/angelbroking/gtt/v1/cancelRule', rule, 'POST')
+}
+
+export async function apiEstimateCharges(jwt: string, orders: Record<string, string | number>[]) {
+  return apiAngel(jwt, '/rest/secure/angelbroking/brokerage/v1/estimateCharges', { orders }, 'POST')
+}
+
+export async function apiRefreshSession(jwt: string, refreshToken: string) {
+  return apiAngel(jwt, '/rest/auth/angelbroking/jwt/v1/generateTokens', { refreshToken }, 'POST')
+}
+
+/** Angel accepts at most 50 tokens per quote request. */
+export async function apiQuotesBatched(
+  jwt: string,
+  items: { exchange: string; token: string }[],
+  mode: 'FULL' | 'OHLC' | 'LTP' = 'FULL',
+) {
+  const rows: any[] = []
+  let error = ''
+  for (let i = 0; i < items.length; i += 50) {
+    const chunk = items.slice(i, i + 50)
+    const exchangeTokens: Record<string, string[]> = {}
+    for (const it of chunk) (exchangeTokens[it.exchange] ||= []).push(it.token)
+    const res = await apiAngel(jwt, '/rest/secure/angelbroking/market/v1/quote', { mode, exchangeTokens })
+    const body = res.data as any
+    const fetched = body?.data?.fetched
+    if (Array.isArray(fetched)) rows.push(...fetched)
+    else error = body?.message || body?.errorcode || 'Quote request failed'
+  }
+  return { rows, error }
 }
