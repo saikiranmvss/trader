@@ -1,18 +1,11 @@
+import { Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { INSTRUMENTS } from '@/lib/instruments'
+import { navItems } from '@/nav'
 import { useAppStore } from '@/store/appStore'
-import { Button } from './ui'
 
-const routes = [
-  { label: 'Go Markets', path: '/markets' },
-  { label: 'Go Trade', path: '/trade' },
-  { label: 'Go News', path: '/news' },
-  { label: 'Go Intelligence', path: '/intelligence' },
-  { label: 'Go Alerts', path: '/alerts' },
-  { label: 'Go Onboarding', path: '/onboarding' },
-  { label: 'Go Settings', path: '/settings' },
-]
+type Result = { key: string; type: 'stock' | 'page'; label: string; detail: string; path: string; symbol?: string }
 
 export function CommandPalette() {
   const { commandOpen, setCommandOpen, setSelectedSymbol } = useAppStore()
@@ -31,56 +24,83 @@ export function CommandPalette() {
     return () => window.removeEventListener('keydown', onKey)
   }, [setCommandOpen])
 
-  const results = useMemo(() => {
+  const results = useMemo<Result[]>(() => {
     const query = q.trim().toLowerCase()
-    const syms = INSTRUMENTS.filter(
+    const stocks: Result[] = INSTRUMENTS.filter(
       (s) => !query || s.symbol.toLowerCase().includes(query) || s.name.toLowerCase().includes(query),
-    ).map((s) => ({ type: 'symbol' as const, label: s.symbol, path: '/markets' }))
-    const rts = routes
+    ).map((s) => ({
+      key: `s-${s.symbol}`,
+      type: 'stock',
+      label: s.symbol,
+      detail: `${s.name} · ${s.exchange}`,
+      path: '/markets',
+      symbol: s.symbol,
+    }))
+    const pages: Result[] = navItems
       .filter((r) => !query || r.label.toLowerCase().includes(query))
-      .map((r) => ({ type: 'route' as const, label: r.label, path: r.path }))
-    return [...syms, ...rts].slice(0, 12)
+      .map((r) => ({ key: `p-${r.to}`, type: 'page', label: r.label, detail: 'Page', path: r.to }))
+    return [...stocks.slice(0, 8), ...pages].slice(0, 12)
   }, [q])
 
   if (!commandOpen) return null
 
+  const choose = (r: Result) => {
+    if (r.symbol) setSelectedSymbol(r.symbol)
+    navigate(r.path)
+    setCommandOpen(false)
+    setQ('')
+  }
+
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-start justify-center bg-black/30 p-4 pt-[14vh] backdrop-blur-[8px]"
+      className="fixed inset-0 z-[70] flex items-start justify-center bg-black/30 p-4 pt-[12vh] backdrop-blur-[8px]"
       onClick={() => setCommandOpen(false)}
     >
-      <div className="card w-full max-w-xl overflow-hidden shadow-[var(--shadow-lg)]" onClick={(e) => e.stopPropagation()}>
-        <div className="p-3" style={{ borderBottom: '1px solid var(--border)' }}>
+      <div
+        role="dialog"
+        aria-label="Search"
+        className="card w-full max-w-xl overflow-hidden shadow-[var(--shadow-lg)]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-2 px-4" style={{ borderBottom: '1px solid var(--border)' }}>
+          <Search size={18} strokeWidth={1.75} style={{ color: 'var(--text-soft)' }} />
           <input
             autoFocus
-            className="field border-0 !shadow-none focus:!shadow-none bg-transparent"
-            placeholder="Search"
+            className="w-full bg-transparent py-4 text-[17px] outline-none"
+            placeholder="Search stocks and pages"
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && results[0]) choose(results[0])
+            }}
           />
+          <kbd className="rounded-md px-1.5 py-0.5 text-[11px]" style={{ background: 'var(--surface-2)', color: 'var(--text-soft)' }}>
+            Esc
+          </kbd>
         </div>
-        <div className="max-h-80 overflow-auto p-2">
-          {results.map((r) => (
-            <button
-              key={r.label}
-              type="button"
-              className="flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-[15px] hover:bg-[var(--surface-2)]"
-              onClick={() => {
-                if (r.type === 'symbol') setSelectedSymbol(r.label)
-                navigate(r.path)
-                setCommandOpen(false)
-                setQ('')
-              }}
-            >
-              <span className="font-medium">{r.label}</span>
-              <span className="text-[12px]" style={{ color: 'var(--text-soft)' }}>{r.type}</span>
-            </button>
-          ))}
-        </div>
-        <div className="flex justify-end p-2" style={{ borderTop: '1px solid var(--border)' }}>
-          <Button variant="ghost" onClick={() => setCommandOpen(false)}>
-            Close
-          </Button>
+        <div className="max-h-96 overflow-auto p-2">
+          {results.length ? (
+            results.map((r) => (
+              <button
+                key={r.key}
+                type="button"
+                className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-[var(--surface-2)]"
+                onClick={() => choose(r)}
+              >
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-medium">{r.label}</span>
+                  <span className="block truncate text-[13px]" style={{ color: 'var(--text-soft)' }}>
+                    {r.detail}
+                  </span>
+                </span>
+                <span className="chip">{r.type === 'stock' ? 'Stock' : 'Go to'}</span>
+              </button>
+            ))
+          ) : (
+            <div className="px-3 py-8 text-center ty-subhead" style={{ color: 'var(--text-muted)' }}>
+              No results for “{q}”
+            </div>
+          )}
         </div>
       </div>
     </div>

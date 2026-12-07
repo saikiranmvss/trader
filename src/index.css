@@ -472,9 +472,233 @@ textarea {
   border: 0;
 }
 
+.btn-sm {
+  padding: 0.45rem 0.95rem;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  min-height: 0;
+}
+
+.btn-lg {
+  padding: 0.9rem 1.5rem;
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.btn-danger-text {
+  color: var(--sell);
+}
+
+.chip-warn {
+  background: rgba(255, 159, 10, 0.14);
+  color: var(--warning);
+}
+
+/* ——— Page header ——— */
+.page-title {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: 0.004em;
+  margin: 0;
+}
+
+.page-sub {
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.4;
+  letter-spacing: -0.016em;
+  color: var(--text-muted);
+}
+
+@media (min-width: 768px) {
+  .page-title {
+    font-size: 34px;
+  }
+}
+
+/* ——— Notices ——— */
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border-radius: var(--radius-sm);
+  padding: 0.85rem 1rem;
+  font-size: 15px;
+  line-height: 1.4;
+  letter-spacing: -0.016em;
+  background: var(--accent-bg);
+}
+
+.notice-icon {
+  margin-top: 1px;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.notice-warn {
+  background: rgba(255, 159, 10, 0.12);
+}
+
+.notice-warn .notice-icon {
+  color: #ff9f0a;
+}
+
+.notice-danger {
+  background: var(--sell-bg);
+}
+
+.notice-danger .notice-icon {
+  color: var(--sell);
+}
+
+.notice-ok {
+  background: var(--buy-bg);
+}
+
+.notice-ok .notice-icon {
+  color: var(--buy);
+}
+
+/* ——— Form pieces ——— */
+.field-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.08px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.field-hint {
+  display: block;
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  color: var(--text-soft);
+  margin-top: 6px;
+}
+
+select.field {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2386868b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9rem center;
+}
+
+.field:disabled {
+  opacity: 0.5;
+}
+
+/* ——— iOS switch ——— */
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 51px;
+  height: 31px;
+  border-radius: 999px;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  background: var(--surface-3);
+  transition: background 0.2s ease;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.16);
+  transition: transform 0.2s ease;
+}
+
+.switch[aria-checked="true"] {
+  background: #34c759;
+}
+
+.switch[aria-checked="true"]::after {
+  transform: translateX(20px);
+}
+
+/* ——— Grouped list rows ——— */
+.list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.8rem 0;
+}
+
+.list-row + .list-row {
+  border-top: 1px solid var(--border);
+}
+
+.list-row-label {
+  font-size: 15px;
+  letter-spacing: -0.016em;
+}
+
+.list-row-desc {
+  font-size: 13px;
+  color: var(--text-soft);
+  margin-top: 2px;
+  letter-spacing: -0.08px;
+}
+
+.list-row-value {
+  font-size: 15px;
+  color: var(--text-muted);
+  text-align: right;
+  letter-spacing: -0.016em;
+}
+
+.table .num,
+.table th.num {
+  text-align: right;
+}
+
+.stat-label {
+  font-size: 13px;
+  color: var(--text-muted);
+  letter-spacing: -0.08px;
+}
+
+.stat-value {
+  margin-top: 6px;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.stat-foot {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-soft);
+  letter-spacing: -0.08px;
+}
+
 @media (max-width: 767px) {
   body {
     font-size: 17px;
+  }
+
+  .btn.btn-sm {
+    min-height: 36px;
+    font-size: 14px;
+  }
+
+  .stat-value {
+    font-size: 20px;
   }
 
   .display-title {

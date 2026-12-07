@@ -81,7 +81,7 @@ export function AppShell() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
-        <main className="flex-1 overflow-x-hidden overflow-y-auto p-3 sm:p-4 md:p-6 lg:p-8 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-8">
+        <main className="flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 sm:px-5 md:p-6 lg:p-8 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-8">
           <div className="mx-auto w-full max-w-[1600px] space-y-4 md:space-y-5">
             <Outlet />
           </div>

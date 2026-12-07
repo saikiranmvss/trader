@@ -5,6 +5,7 @@ import { mobileTabs } from '@/nav'
 export function MobileNav() {
   return (
     <nav
+      aria-label="Tabs"
       className="mobile-tabbar md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 border-t pb-[env(safe-area-inset-bottom)]"
       style={{ background: 'var(--header)', borderColor: 'var(--border)' }}
     >

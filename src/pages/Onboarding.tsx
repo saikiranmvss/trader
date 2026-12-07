@@ -1,60 +1,45 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Chip, Segmented } from '@/components/ui'
-import { getAngelApiKey, saveAngelSession } from '@/lib/angel'
+import { confirmModeSwitch } from '@/components/Header'
+import { Button, Card, Chip, Field, Notice, Segmented, Switch } from '@/components/ui'
+import { getAngelApiKey, readAngelSession, saveAngelSession } from '@/lib/angel'
 import { apiLoginAngel, apiProfile } from '@/lib/api'
 import { syncSettingsToSupabase } from '@/lib/supabaseSync'
 import { useLiveStore } from '@/store/liveStore'
-import { useAppStore, type Density } from '@/store/appStore'
+import { useAppStore } from '@/store/appStore'
 
 export function Onboarding() {
   const navigate = useNavigate()
   const refreshAll = useLiveStore((s) => s.refreshAll)
-  const {
-    density,
-    setDensity,
-    tradeMode,
-    setTradeMode,
-    risk,
-    setRisk,
-    setAngelConnected,
-    setOnboarded,
-    theme,
-    setTheme,
-  } = useAppStore()
+  const { density, tradeMode, setTradeMode, risk, setRisk, setAngelConnected, setOnboarded, onboarded, theme, setTheme } =
+    useAppStore()
 
-  const [apiKey, setApiKey] = useState('')
-  const [clientCode, setClientCode] = useState('')
+  const existing = readAngelSession()
+  const envKey = getAngelApiKey()
+  const [apiKey, setApiKey] = useState(envKey)
+  const [clientCode, setClientCode] = useState(existing?.clientCode ?? '')
   const [password, setPassword] = useState('')
   const [totp, setTotp] = useState('')
-  const [connected, setConnected] = useState(false)
+  const [connectedAs, setConnectedAs] = useState(existing ? existing.profileName || existing.clientCode : '')
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState('')
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    const fromEnv = getAngelApiKey()
-    if (fromEnv) setApiKey(fromEnv)
-  }, [])
+    if (envKey) setApiKey(envKey)
+  }, [envKey])
 
-  const canEnter =
-    connected &&
-    risk.maxDailyLoss > 0 &&
-    risk.maxRiskPct > 0 &&
-    risk.maxPositions > 0
+  const canConnect = apiKey && clientCode && password && totp.length === 6
+  const limitsValid = risk.maxDailyLoss > 0 && risk.maxRiskPct > 0 && risk.maxPositions > 0
+  const canContinue = Boolean(connectedAs) && limitsValid
 
   async function connectAngel() {
     setBusy(true)
-    setStatus('Logging into Angel One…')
-    const res = await apiLoginAngel({
-      apiKey,
-      clientCode,
-      password,
-      totp,
-    })
+    setError('')
+    const res = await apiLoginAngel({ apiKey, clientCode: clientCode.trim().toUpperCase(), password, totp })
     const payload = res.data as any
     if (!payload?.status || !payload?.data?.jwtToken) {
       setBusy(false)
-      setStatus(payload?.message || payload?.errorcode || 'Login failed — check client code, PIN, TOTP, API key, IP whitelist')
+      setError(payload?.message || 'Sign-in failed. Check your client ID, PIN and the 6-digit code, then try again.')
       return
     }
 
@@ -64,28 +49,28 @@ export function Onboarding() {
       const profile = await apiProfile(jwt)
       name = (profile.data as any)?.data?.name || clientCode
     } catch {
-      /* profile optional */
+      /* profile is optional */
     }
 
     saveAngelSession({
       jwtToken: jwt,
       refreshToken: payload.data.refreshToken,
       feedToken: payload.data.feedToken,
-      clientCode,
+      clientCode: clientCode.trim().toUpperCase(),
       connectedAt: new Date().toISOString(),
       profileName: name,
     })
-    setConnected(true)
+    setPassword('')
+    setTotp('')
+    setConnectedAs(name)
     setAngelConnected(true)
     setBusy(false)
-    setStatus(`Live session OK · ${name}`)
     await refreshAll()
-
   }
 
-  async function enterPlatform() {
+  async function finish() {
     setBusy(true)
-    const sync = await syncSettingsToSupabase({
+    await syncSettingsToSupabase({
       theme,
       density,
       tradeMode,
@@ -94,121 +79,181 @@ export function Onboarding() {
       clientCode,
     })
     setBusy(false)
-    setStatus(sync.ok ? 'Synced to Supabase' : `Local session ready (${sync.reason})`)
     setOnboarded(true)
-    navigate('/markets')
+    navigate('/')
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
-      <div className="card p-6 sm:p-10">
-        <Chip tone="accent">Setup</Chip>
-        <h1 className="display-title mt-5">TRADER</h1>
-        <p className="section-copy mt-3">
-          Connect Angel One with your client code, PIN and TOTP. After that, markets and portfolio load live.
+    <div className="mx-auto max-w-3xl space-y-6 pb-6">
+      <div className="pt-4 text-center md:pt-8">
+        <span className="brand-mark inline-flex h-12 w-12 items-center justify-center rounded-2xl text-[15px] font-semibold">
+          Tr
+        </span>
+        <h1 className="display-title mt-5">{onboarded ? 'Reconnect' : 'Welcome to TRADER'}</h1>
+        <p className="section-copy mx-auto mt-3">
+          {onboarded
+            ? 'Angel One sessions expire daily. Sign in again to continue.'
+            : 'Connect your Angel One account and set your risk limits. It takes about a minute.'}
         </p>
       </div>
 
-
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="1. Angel One login" action={<Chip tone={connected ? 'ok' : 'default'}>{connected ? 'Live' : 'Required'}</Chip>}>
-          <div className="space-y-3">
-            <label className="block text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>API Key</label>
-            <input className="field" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
-            <label className="block text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Client Code</label>
-            <input className="field" value={clientCode} onChange={(e) => setClientCode(e.target.value)} />
-            <label className="block text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>PIN / Password</label>
-            <input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            <label className="block text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>TOTP</label>
-            <input className="field" value={totp} onChange={(e) => setTotp(e.target.value)} maxLength={6} placeholder="Authenticator 6-digit" />
-            <Button variant="primary" disabled={busy} onClick={connectAngel}>Live Connect</Button>
-            {status && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{status}</p>}
+      <Card
+        title="Connect Angel One"
+        subtitle="Your PIN and code are sent to Angel One only and are never stored."
+        action={connectedAs ? <Chip tone="ok">Connected</Chip> : null}
+      >
+        {connectedAs ? (
+          <div className="space-y-4">
+            <Notice tone="ok" title={`Signed in as ${connectedAs}`}>
+              Live prices and your portfolio are now available.
+            </Notice>
+            <Button size="sm" onClick={() => setConnectedAs('')}>
+              Sign in with a different account
+            </Button>
           </div>
-        </Card>
+        ) : (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (canConnect && !busy) void connectAngel()
+            }}
+          >
+            {!envKey ? (
+              <Field label="SmartAPI key" hint="Find it under My Apps at smartapi.angelone.in">
+                <input
+                  className="field"
+                  type="password"
+                  autoComplete="off"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                />
+              </Field>
+            ) : null}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Client ID" hint="For example, A123456">
+                <input
+                  className="field uppercase"
+                  autoComplete="username"
+                  autoCapitalize="characters"
+                  value={clientCode}
+                  onChange={(e) => setClientCode(e.target.value)}
+                />
+              </Field>
+              <Field label="PIN" hint="Your Angel One login PIN">
+                <input
+                  className="field"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </Field>
+              <Field label="Authenticator code" hint="6 digits from your TOTP app">
+                <input
+                  className="field mono tracking-[0.2em]"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={totp}
+                  onChange={(e) => setTotp(e.target.value.replace(/\D/g, ''))}
+                />
+              </Field>
+            </div>
+            {error ? <Notice tone="danger">{error}</Notice> : null}
+            <Button type="submit" variant="primary" disabled={!canConnect || busy}>
+              {busy ? 'Connecting…' : 'Connect'}
+            </Button>
+          </form>
+        )}
+      </Card>
 
-        <Card title="2. Workspace density">
-          <div className="grid gap-2">
-            {([
-              ['beginner', 'Beginner', 'Simple cards'],
-              ['pro', 'Pro Density', 'Balanced'],
-              ['pit', 'Trading Pit', 'High density'],
-            ] as [Density, string, string][]).map(([id, label, desc]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setDensity(id)}
-                className="rounded-xl border p-3 text-left"
-                style={{
-                  borderColor: density === id ? 'var(--accent)' : 'var(--border)',
-                  background: density === id ? 'var(--accent-bg)' : 'var(--surface-2)',
-                }}
-              >
-                <div className="font-semibold text-sm">{label}</div>
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>{desc}</div>
-              </button>
-            ))}
-          </div>
-        </Card>
-
-        <Card title="3. Defaults">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-sm">Mode</span>
-              <Segmented
-                value={tradeMode}
-                options={[
-                  { id: 'paper', label: 'Paper' },
-                  { id: 'live', label: 'Live' },
-                ]}
-                onChange={setTradeMode}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-sm">Theme</span>
-              <Segmented
-                value={theme}
-                options={[
-                  { id: 'light', label: 'Light' },
-                  { id: 'dark', label: 'Dark' },
-                ]}
-                onChange={setTheme}
-              />
-            </div>
-          </div>
-        </Card>
-
-        <Card title="4. Risk limits" action={<Chip tone="danger">Required</Chip>}>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Max daily loss (₹)</label>
-              <input className="field mt-1" type="number" value={risk.maxDailyLoss} onChange={(e) => setRisk({ maxDailyLoss: Number(e.target.value) })} />
-            </div>
-            <div>
-              <label className="text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Max risk / trade (%)</label>
-              <input className="field mt-1" type="number" value={risk.maxRiskPct} onChange={(e) => setRisk({ maxRiskPct: Number(e.target.value) })} />
-            </div>
-            <div>
-              <label className="text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Max open positions</label>
-              <input className="field mt-1" type="number" value={risk.maxPositions} onChange={(e) => setRisk({ maxPositions: Number(e.target.value) })} />
-            </div>
-            <div className="flex items-end">
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={risk.strictStopLoss} onChange={(e) => setRisk({ strictStopLoss: e.target.checked })} />
-                Stop-loss strict mode
-              </label>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
-          {canEnter ? 'Live session ready.' : 'Connect Angel + set risk limits.'}
+      <Card title="Risk limits" subtitle="TRADER blocks orders that break these rules. You can change them later in Settings.">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Daily loss limit (₹)" hint="Stop trading for the day after this loss">
+            <input
+              className="field mono"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={risk.maxDailyLoss}
+              onChange={(e) => setRisk({ maxDailyLoss: Number(e.target.value) })}
+            />
+          </Field>
+          <Field label="Risk per trade (%)" hint="Share of the daily limit one trade may risk">
+            <input
+              className="field mono"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step={0.5}
+              value={risk.maxRiskPct}
+              onChange={(e) => setRisk({ maxRiskPct: Number(e.target.value) })}
+            />
+          </Field>
+          <Field label="Max open positions" hint="Positions allowed at the same time">
+            <input
+              className="field mono"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              value={risk.maxPositions}
+              onChange={(e) => setRisk({ maxPositions: Number(e.target.value) })}
+            />
+          </Field>
         </div>
-        <Button variant="primary" disabled={!canEnter || busy} onClick={enterPlatform}>
-          Enter Platform →
+        <div className="list-row mt-3">
+          <div>
+            <div className="list-row-label">Require stop-loss</div>
+            <div className="list-row-desc">Every order must include a stop-loss price</div>
+          </div>
+          <Switch label="Require stop-loss" checked={risk.strictStopLoss} onChange={(v) => setRisk({ strictStopLoss: v })} />
+        </div>
+        {!limitsValid ? (
+          <div className="mt-3">
+            <Notice tone="warn">All limits must be greater than zero.</Notice>
+          </div>
+        ) : null}
+      </Card>
+
+      <Card title="Preferences" bodyClassName="!py-1">
+        <div className="list-row">
+          <div>
+            <div className="list-row-label">Order mode</div>
+            <div className="list-row-desc">Start with paper trading to practise without real money</div>
+          </div>
+          <Segmented
+            value={tradeMode}
+            options={[
+              { id: 'paper', label: 'Paper' },
+              { id: 'live', label: 'Live' },
+            ]}
+            onChange={(v) => confirmModeSwitch(v) && setTradeMode(v)}
+          />
+        </div>
+        <div className="list-row">
+          <div className="list-row-label">Appearance</div>
+          <Segmented
+            value={theme}
+            options={[
+              { id: 'light', label: 'Light' },
+              { id: 'dark', label: 'Dark' },
+            ]}
+            onChange={setTheme}
+          />
+        </div>
+      </Card>
+
+      <div className="flex flex-col items-center gap-3 pt-2">
+        <Button variant="primary" size="lg" className="w-full sm:w-auto sm:min-w-[280px]" disabled={!canContinue || busy} onClick={finish}>
+          {onboarded ? 'Done' : 'Continue to TRADER'}
         </Button>
+        {!canContinue ? (
+          <p className="ty-footnote" style={{ color: 'var(--text-soft)' }}>
+            {connectedAs ? 'Set valid risk limits to continue.' : 'Connect Angel One to continue.'}
+          </p>
+        ) : null}
       </div>
     </div>
   )

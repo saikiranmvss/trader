@@ -1,47 +1,178 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Card, Segmented, Button, Chip } from '@/components/ui'
+import { useNavigate } from 'react-router-dom'
+import { confirmModeSwitch } from '@/components/Header'
+import { Button, Card, Chip, Field, ListRow, PageHeader, Segmented, Switch } from '@/components/ui'
 import { useAppStore } from '@/store/appStore'
+import { useLiveStore } from '@/store/liveStore'
 import { supabaseConfigured } from '@/lib/supabase'
-import { getAngelApiKey } from '@/lib/angel'
+import { clearAngelSession, readAngelSession } from '@/lib/angel'
 import { pingSupabase, syncSettingsToSupabase } from '@/lib/supabaseSync'
 
+function Toggle({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string
+  description: string
+  checked: boolean
+  onChange: (v: boolean) => void
+}) {
+  return (
+    <div className="list-row">
+      <div>
+        <div className="list-row-label">{label}</div>
+        <div className="list-row-desc">{description}</div>
+      </div>
+      <Switch label={label} checked={checked} onChange={onChange} />
+    </div>
+  )
+}
+
 export function Settings() {
-  const {
-    theme,
-    setTheme,
-    density,
-    setDensity,
-    tradeMode,
-    setTradeMode,
-    risk,
-    setRisk,
-    setOnboarded,
-    angelConnected,
-  } = useAppStore()
-  const [supabaseStatus, setSupabaseStatus] = useState('checking…')
+  const navigate = useNavigate()
+  const { theme, setTheme, density, tradeMode, setTradeMode, risk, setRisk, setOnboarded, angelConnected, setAngelConnected } =
+    useAppStore()
+  const connected = useLiveStore((s) => s.connected)
+  const session = readAngelSession()
+  const [cloud, setCloud] = useState<'checking' | 'ok' | 'error' | 'off'>(supabaseConfigured ? 'checking' : 'off')
   const [syncMsg, setSyncMsg] = useState('')
+  const [syncing, setSyncing] = useState(false)
 
   useEffect(() => {
-    pingSupabase().then((r) => setSupabaseStatus(r.ok ? `OK · ${r.detail}` : `Issue · ${r.detail}`))
+    if (!supabaseConfigured) return
+    pingSupabase().then((r) => setCloud(r.ok ? 'ok' : 'error'))
   }, [])
 
   async function syncNow() {
-    const res = await syncSettingsToSupabase({
-      theme,
-      density,
-      tradeMode,
-      risk,
-      angelConnected,
+    setSyncing(true)
+    const res = await syncSettingsToSupabase({ theme, density, tradeMode, risk, angelConnected })
+    setSyncing(false)
+    setSyncMsg(res.ok ? 'Settings saved to the cloud.' : 'Couldn’t sync. Enable anonymous sign-ins in Supabase.')
+  }
+
+  function signOut() {
+    if (!window.confirm('Sign out of Angel One on this device?')) return
+    clearAngelSession()
+    setAngelConnected(false)
+    useLiveStore.setState({
+      connected: false,
+      quotes: [],
+      indices: [],
+      positions: [],
+      holdings: [],
+      orders: [],
+      trades: [],
+      rms: null,
+      candles: [],
     })
-    setSyncMsg(res.ok ? `Synced (${res.userId.slice(0, 8)}…)` : `Sync skipped: ${res.reason}`)
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-3">
-      <Card title="Appearance">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm">Theme</span>
+    <div className="mx-auto max-w-3xl space-y-5">
+      <PageHeader title="Settings" />
+
+      <Card title="Angel One account" bodyClassName="!py-1">
+        <ListRow
+          label={connected && session ? session.profileName || session.clientCode : 'Not connected'}
+          description={
+            connected && session
+              ? `Client ID ${session.clientCode} · signed in ${new Date(session.connectedAt).toLocaleString('en-IN', {
+                  day: 'numeric',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}`
+              : 'Sign in to see live prices, portfolio and place orders'
+          }
+        >
+          <div className="flex gap-2">
+            {connected ? (
+              <>
+                <Button size="sm" onClick={() => navigate('/onboarding')}>
+                  Reconnect
+                </Button>
+                <Button size="sm" variant="danger" onClick={signOut}>
+                  Sign out
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" variant="primary" onClick={() => navigate('/onboarding')}>
+                Connect
+              </Button>
+            )}
+          </div>
+        </ListRow>
+      </Card>
+
+      <Card title="Trading" bodyClassName="!pb-2">
+        <div className="list-row !pt-0">
+          <div>
+            <div className="list-row-label">Order mode</div>
+            <div className="list-row-desc">
+              {tradeMode === 'paper' ? 'Orders are simulated' : 'Orders use real money'}
+            </div>
+          </div>
+          <Segmented
+            value={tradeMode}
+            options={[
+              { id: 'paper', label: 'Paper' },
+              { id: 'live', label: 'Live' },
+            ]}
+            onChange={(v) => confirmModeSwitch(v) && setTradeMode(v)}
+          />
+        </div>
+        <div className="grid gap-4 py-4 sm:grid-cols-3" style={{ borderTop: '1px solid var(--border)' }}>
+          <Field label="Daily loss limit (₹)">
+            <input
+              className="field mono"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={risk.maxDailyLoss}
+              onChange={(e) => setRisk({ maxDailyLoss: Number(e.target.value) })}
+            />
+          </Field>
+          <Field label="Risk per trade (%)">
+            <input
+              className="field mono"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step={0.5}
+              value={risk.maxRiskPct}
+              onChange={(e) => setRisk({ maxRiskPct: Number(e.target.value) })}
+            />
+          </Field>
+          <Field label="Max open positions">
+            <input
+              className="field mono"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              value={risk.maxPositions}
+              onChange={(e) => setRisk({ maxPositions: Number(e.target.value) })}
+            />
+          </Field>
+        </div>
+        <Toggle
+          label="Require stop-loss"
+          description="Every order must include a stop-loss price"
+          checked={risk.strictStopLoss}
+          onChange={(v) => setRisk({ strictStopLoss: v })}
+        />
+        <Toggle
+          label="Pause new orders"
+          description="Blocks every new order until turned off"
+          checked={risk.killSwitch}
+          onChange={(v) => setRisk({ killSwitch: v })}
+        />
+      </Card>
+
+      <Card title="Appearance" bodyClassName="!py-1">
+        <div className="list-row">
+          <div className="list-row-label">Theme</div>
           <Segmented
             value={theme}
             options={[
@@ -51,80 +182,41 @@ export function Settings() {
             onChange={setTheme}
           />
         </div>
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <span className="text-sm">Density</span>
-          <Segmented
-            value={density}
-            options={[
-              { id: 'beginner', label: 'Beginner' },
-              { id: 'pro', label: 'Pro' },
-              { id: 'pit', label: 'Pit' },
-            ]}
-            onChange={setDensity}
-          />
-        </div>
       </Card>
 
-      <Card title="Trading">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm">Mode</span>
-          <Segmented
-            value={tradeMode}
-            options={[
-              { id: 'paper', label: 'Paper' },
-              { id: 'live', label: 'Live' },
-            ]}
-            onChange={setTradeMode}
-          />
-        </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div>
-            <label className="text-xs" style={{ color: 'var(--text-soft)' }}>Max daily loss</label>
-            <input className="field mt-1" type="number" value={risk.maxDailyLoss} onChange={(e) => setRisk({ maxDailyLoss: Number(e.target.value) })} />
-          </div>
-          <div>
-            <label className="text-xs" style={{ color: 'var(--text-soft)' }}>Max risk %</label>
-            <input className="field mt-1" type="number" value={risk.maxRiskPct} onChange={(e) => setRisk({ maxRiskPct: Number(e.target.value) })} />
-          </div>
-          <div>
-            <label className="text-xs" style={{ color: 'var(--text-soft)' }}>Max positions</label>
-            <input className="field mt-1" type="number" value={risk.maxPositions} onChange={(e) => setRisk({ maxPositions: Number(e.target.value) })} />
-          </div>
-        </div>
-      </Card>
-
-      <Card title="Integrations">
-        <div className="flex items-center justify-between text-sm">
-          <span>Supabase</span>
-          <Chip tone={supabaseConfigured ? 'ok' : 'default'}>
-            {supabaseConfigured ? supabaseStatus : 'Not configured'}
+      <Card title="Cloud sync" subtitle="Keep your settings in sync across devices.">
+        <ListRow label="Status">
+          <Chip tone={cloud === 'ok' ? 'ok' : cloud === 'error' ? 'warn' : 'default'}>
+            {cloud === 'ok' ? 'Available' : cloud === 'error' ? 'Needs setup' : cloud === 'checking' ? 'Checking…' : 'Not set up'}
           </Chip>
+        </ListRow>
+        <div className="flex flex-wrap items-center gap-3 pt-2">
+          <Button size="sm" variant="primary" disabled={!supabaseConfigured || syncing} onClick={syncNow}>
+            {syncing ? 'Syncing…' : 'Sync now'}
+          </Button>
+          {syncMsg ? (
+            <span className="ty-footnote" style={{ color: 'var(--text-muted)' }}>
+              {syncMsg}
+            </span>
+          ) : null}
         </div>
-        <div className="mt-3 flex items-center justify-between text-sm">
-          <span>Angel API key in build</span>
-          <Chip tone={getAngelApiKey() ? 'ok' : 'default'}>{getAngelApiKey() ? 'Present' : 'Missing'}</Chip>
-        </div>
-        <div className="mt-3 flex items-center justify-between text-sm">
-          <span>Angel session</span>
-          <Link to="/onboarding"><Button variant="ghost">Reconnect</Button></Link>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button variant="primary" onClick={syncNow}>Sync settings to Supabase</Button>
-          {syncMsg && <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{syncMsg}</span>}
-        </div>
-        <p className="mt-2 text-xs" style={{ color: 'var(--text-soft)' }}>
-          For cloud sync: Supabase → Authentication → Providers → enable <strong>Anonymous</strong>.
-        </p>
       </Card>
 
-      <Card title="Danger zone">
+      <Card title="Reset">
+        <p className="ty-subhead" style={{ color: 'var(--text-muted)' }}>
+          Run the setup steps again. Your risk limits are kept.
+        </p>
         <Button
-          variant="sell"
+          size="sm"
+          variant="danger"
+          className="mt-3"
           onClick={() => {
+            if (!window.confirm('Run setup again?')) return
             setOnboarded(false)
+            navigate('/onboarding')
           }}
         >
-          Reset onboarding
+          Run setup again
         </Button>
       </Card>
     </div>

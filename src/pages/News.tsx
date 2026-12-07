@@ -1,131 +1,216 @@
-import { useMemo, useState } from 'react'
+import { ExternalLink } from 'lucide-react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { IndexStrip } from '@/components/IndexStrip'
-import { Button, Card, Chip } from '@/components/ui'
+import { RefreshButton } from '@/components/PageBits'
+import { Button, Card, Chip, EmptyState, PageHeader, Segmented } from '@/components/ui'
+import { impactLabel, timeAgo } from '@/lib/format'
+import { bySymbol } from '@/lib/instruments'
 import { useAppStore } from '@/store/appStore'
 import { useLiveStore } from '@/store/liveStore'
+
+type Filter = 'all' | 'Bullish' | 'Bearish' | 'Mixed'
+
+const biasLabel = { Up: 'May rise', Down: 'May fall', Neutral: 'Unclear' } as const
 
 export function News() {
   const { selectedNewsId, setSelectedNewsId, setSelectedSymbol } = useAppStore()
   const news = useLiveStore((s) => s.news)
   const refreshNews = useLiveStore((s) => s.refreshNews)
-  const current = news.find((n) => n.id === selectedNewsId) || news[0]
-  const [thesis, setThesis] = useState('')
   const navigate = useNavigate()
+  const [filter, setFilter] = useState<Filter>('all')
 
-  const tabs = useMemo(() => ['Live', 'Bullish', 'Bearish', 'Mixed'], [])
-  const [tab, setTab] = useState('Live')
-  const filtered = news.filter((n) => (tab === 'Live' ? true : n.impact === tab))
+  const filtered = news.filter((n) => filter === 'all' || n.impact === filter)
+  const current = filtered.find((n) => n.id === selectedNewsId) || filtered[0]
+  const im = current ? impactLabel(current.impact) : null
+
+  const trade = (symbol: string, side: 'BUY' | 'SELL') => {
+    setSelectedSymbol(symbol)
+    navigate(`/trade?side=${side}&symbol=${symbol}`)
+  }
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <IndexStrip />
-        <Button onClick={() => refreshNews()}>Refresh news</Button>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="News"
+        subtitle="Market-moving headlines and the stocks they may affect."
+        actions={<RefreshButton onClick={refreshNews} />}
+      />
 
-      <div className="flex flex-wrap gap-2">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            type="button"
-            className="chip"
-            onClick={() => setTab(t)}
-            style={tab === t ? { background: 'var(--accent-bg)', color: 'var(--accent)' } : undefined}
-          >
-            {t}
-          </button>
-        ))}
+      <div className="scroll-x">
+        <Segmented
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { id: 'all', label: 'All' },
+            { id: 'Bullish', label: 'Positive' },
+            { id: 'Bearish', label: 'Negative' },
+            { id: 'Mixed', label: 'Mixed' },
+          ]}
+        />
       </div>
 
       {!news.length ? (
-        <Card title="News">
-          <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
-            No live headlines yet. Free RSS feeds may be blocked temporarily — hit Refresh.
-          </div>
+        <Card>
+          <EmptyState
+            title="No headlines yet"
+            description="News sources may be temporarily unavailable. Try refreshing in a moment."
+            action={<RefreshButton onClick={refreshNews} />}
+          />
         </Card>
       ) : (
-        <div className="grid gap-3 xl:grid-cols-[0.85fr_1.2fr_0.95fr]">
-          <Card title={`Live river (${filtered.length})`}>
-            <div className="space-y-2 max-h-[70vh] overflow-auto">
-              {filtered.map((n) => (
-                <button
-                  key={n.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedNewsId(n.id)
-                    setThesis(n.summary.slice(0, 160))
-                  }}
-                  className="w-full rounded-xl border p-3 text-left"
-                  style={{
-                    borderColor: current?.id === n.id ? 'var(--accent)' : 'var(--border)',
-                    background: current?.id === n.id ? 'var(--accent-bg)' : 'var(--surface-2)',
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-soft)' }}>
-                    <span>{n.time} · {n.source}</span>
-                    <Chip tone={n.impact === 'Bullish' ? 'ok' : n.impact === 'Bearish' ? 'danger' : 'accent'}>{n.impact}</Chip>
-                  </div>
-                  <div className="mt-1 text-sm font-medium">{n.headline}</div>
-                </button>
-              ))}
-            </div>
+        <div className="grid gap-5 lg:grid-cols-[380px_1fr]">
+          <Card
+            title="Headlines"
+            subtitle={`${filtered.length} ${filtered.length === 1 ? 'story' : 'stories'}`}
+            bodyClassName="!p-2 max-h-[72vh] overflow-y-auto"
+          >
+            {filtered.length ? (
+              filtered.map((n) => {
+                const t = impactLabel(n.impact)
+                const active = current?.id === n.id
+                return (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => setSelectedNewsId(n.id)}
+                    className="mb-1 w-full rounded-xl px-3 py-3 text-left transition hover:bg-[var(--surface-2)]"
+                    style={active ? { background: 'var(--surface-2)' } : undefined}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="ty-caption" style={{ color: 'var(--text-soft)' }}>
+                        {n.source} · {timeAgo(n.time)}
+                      </span>
+                      <Chip tone={t.tone}>{t.label}</Chip>
+                    </div>
+                    <div className="mt-1 line-clamp-3 text-[15px] font-medium leading-snug">{n.headline}</div>
+                  </button>
+                )
+              })
+            ) : (
+              <EmptyState title="No stories in this category" />
+            )}
           </Card>
 
-          {current && (
-            <Card title="Consequence">
-              <div className="text-lg font-semibold">{current.headline}</div>
-              <p className="mt-2 text-sm" style={{ color: 'var(--text-muted)' }}>{current.summary}</p>
-              {current.link ? (
-                <a className="mt-2 inline-block text-sm" style={{ color: 'var(--accent)' }} href={current.link} target="_blank" rel="noreferrer">
-                  Open source
-                </a>
-              ) : null}
-              <div className="mt-3 flex flex-wrap gap-2">
-                {current.entities.map((e) => <Chip key={e} tone="accent">{e}</Chip>)}
-                {current.sectors.map((s) => <Chip key={s}>{s}</Chip>)}
-              </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border p-3" style={{ background: 'var(--buy-bg)', borderColor: 'var(--border)' }}>
-                  <div className="text-xs font-semibold up">Helped</div>
-                  <ul className="mt-2 space-y-1 text-sm">
-                    {(current.helped.length ? current.helped : ['—']).map((h) => <li key={h}>• {h}</li>)}
-                  </ul>
+          {current && im ? (
+            <div className="space-y-5">
+              <Card>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Chip tone={im.tone}>{im.label} impact</Chip>
+                  <span className="ty-footnote" style={{ color: 'var(--text-soft)' }}>
+                    {current.source} · {timeAgo(current.time)}
+                  </span>
                 </div>
-                <div className="rounded-xl border p-3" style={{ background: 'var(--sell-bg)', borderColor: 'var(--border)' }}>
-                  <div className="text-xs font-semibold down">Hurt</div>
-                  <ul className="mt-2 space-y-1 text-sm">
-                    {(current.hurt.length ? current.hurt : ['—']).map((h) => <li key={h}>• {h}</li>)}
-                  </ul>
-                </div>
-              </div>
-              <div className="mt-4 flex items-center gap-3">
-                <Chip tone={current.impact === 'Bullish' ? 'ok' : current.impact === 'Bearish' ? 'danger' : 'accent'}>{current.impact}</Chip>
-                <div className="h-2 flex-1 rounded-full" style={{ background: 'var(--surface-2)' }}>
-                  <div className="h-2 rounded-full" style={{ width: `${current.confidence}%`, background: 'var(--accent)' }} />
-                </div>
-                <span className="mono text-xs">{current.confidence}%</span>
-              </div>
-            </Card>
-          )}
+                <h2 className="ty-title2 mt-3">{current.headline}</h2>
+                {current.summary ? (
+                  <p className="ty-body mt-3" style={{ color: 'var(--text-muted)' }}>
+                    {current.summary}
+                  </p>
+                ) : null}
+                {current.link ? (
+                  <a
+                    className="mt-4 inline-flex items-center gap-1 text-[15px]"
+                    style={{ color: 'var(--accent)' }}
+                    href={current.link}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Read full article <ExternalLink size={14} />
+                  </a>
+                ) : null}
 
-          <Card title="Trade from thesis">
-            <textarea className="field min-h-24" value={thesis} onChange={(e) => setThesis(e.target.value)} placeholder="Your thesis…" />
-            <div className="mt-3 space-y-2">
-              {(current?.related.length ? current.related : [{ symbol: 'RELIANCE', bias: 'Neutral' as const }]).map((r) => (
-                <div key={r.symbol} className="flex items-center justify-between gap-2 rounded-lg border p-2" style={{ borderColor: 'var(--border)' }}>
-                  <div>
-                    <div className="text-sm font-semibold">{r.symbol}</div>
-                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Bias {r.bias}</div>
+                {current.entities.length + current.sectors.length > 0 ? (
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    {current.sectors.map((s) => (
+                      <Chip key={s}>{s}</Chip>
+                    ))}
+                    {current.entities.map((e) => (
+                      <Chip key={e} tone="accent">
+                        {e}
+                      </Chip>
+                    ))}
                   </div>
-                  <div className="flex gap-2">
-                    <Button variant="buy" className="!px-3 !py-1.5 text-xs" onClick={() => { setSelectedSymbol(r.symbol); navigate('/trade') }}>Buy</Button>
-                    <Button variant="sell" className="!px-3 !py-1.5 text-xs" onClick={() => { setSelectedSymbol(r.symbol); navigate('/trade') }}>Sell</Button>
+                ) : null}
+
+                <div className="mt-6 flex items-center gap-3">
+                  <span className="ty-footnote shrink-0" style={{ color: 'var(--text-muted)' }}>
+                    Confidence
+                  </span>
+                  <div className="h-1.5 flex-1 rounded-full" style={{ background: 'var(--surface-2)' }}>
+                    <div
+                      className="h-1.5 rounded-full"
+                      style={{ width: `${current.confidence}%`, background: 'var(--accent)' }}
+                    />
                   </div>
+                  <span className="mono ty-footnote">{current.confidence}%</span>
                 </div>
-              ))}
+              </Card>
+
+              <div className="grid gap-5 md:grid-cols-2">
+                <Card title="Who may benefit">
+                  {current.helped.length ? (
+                    <ul className="space-y-1.5 ty-subhead">
+                      {current.helped.map((h) => (
+                        <li key={h} className="flex gap-2">
+                          <span className="up">●</span>
+                          {h}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="ty-subhead" style={{ color: 'var(--text-soft)' }}>
+                      No clear beneficiaries identified.
+                    </p>
+                  )}
+                </Card>
+                <Card title="Who may be hurt">
+                  {current.hurt.length ? (
+                    <ul className="space-y-1.5 ty-subhead">
+                      {current.hurt.map((h) => (
+                        <li key={h} className="flex gap-2">
+                          <span className="down">●</span>
+                          {h}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="ty-subhead" style={{ color: 'var(--text-soft)' }}>
+                      No clear negative impact identified.
+                    </p>
+                  )}
+                </Card>
+              </div>
+
+              <Card title="Related stocks" bodyClassName="!py-1">
+                {current.related.length ? (
+                  current.related.map((r) => (
+                    <div key={r.symbol} className="list-row">
+                      <div className="min-w-0">
+                        <div className="list-row-label font-medium">{bySymbol(r.symbol)?.name ?? r.symbol}</div>
+                        <div className="list-row-desc">
+                          {r.symbol} · {biasLabel[r.bias]}
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="buy" onClick={() => trade(r.symbol, 'BUY')}>
+                          Buy
+                        </Button>
+                        <Button size="sm" variant="sell" onClick={() => trade(r.symbol, 'SELL')}>
+                          Sell
+                        </Button>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <EmptyState title="No related stocks" description="This story doesn't map to a tracked stock." />
+                )}
+              </Card>
+
+              <p className="ty-caption px-1" style={{ color: 'var(--text-soft)' }}>
+                Impact is estimated automatically from the headline and may be wrong. Always do your own research
+                before trading.
+              </p>
             </div>
-          </Card>
+          ) : null}
         </div>
       )}
     </div>

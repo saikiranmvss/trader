@@ -1,81 +1,171 @@
-import clsx from 'clsx'
+import { Link, useNavigate } from 'react-router-dom'
 import { IndexStrip } from '@/components/IndexStrip'
-import { Button, Card, Chip, Stat } from '@/components/ui'
-import { inr, pct } from '@/lib/format'
+import { ConnectNotice } from '@/components/PageBits'
+import { Button, Card, Change, Chip, EmptyState, ListRow, PageHeader, Segmented } from '@/components/ui'
+import { compact, impactLabel, inr, pct, timeAgo } from '@/lib/format'
+import { bySymbol } from '@/lib/instruments'
 import { useAppStore } from '@/store/appStore'
 import { useLiveStore } from '@/store/liveStore'
-import { useNavigate } from 'react-router-dom'
 
 export function Intelligence() {
   const { selectedSymbol, setSelectedSymbol } = useAppStore()
-  const { quotes, news, indices, connected } = useLiveStore()
+  const { quotes, news, indices } = useLiveStore()
+  const navigate = useNavigate()
   const q = quotes.find((x) => x.symbol === selectedSymbol) || quotes[0]
   const nifty = indices.find((i) => i.symbol === 'NIFTY')
-  const navigate = useNavigate()
 
-  const bias =
-    nifty && nifty.changePct > 0.2 ? 'Bullish' : nifty && nifty.changePct < -0.2 ? 'Bearish' : 'Neutral'
+  const bias = !nifty
+    ? null
+    : nifty.changePct > 0.2
+      ? { label: 'Positive', tone: 'buy' as const, text: 'The Nifty 50 is up meaningfully today. Momentum favours buyers.' }
+      : nifty.changePct < -0.2
+        ? { label: 'Negative', tone: 'sell' as const, text: 'The Nifty 50 is down meaningfully today. Be cautious with new buys.' }
+        : { label: 'Neutral', tone: 'default' as const, text: 'The Nifty 50 is flat. There is no strong direction yet.' }
+
+  const advancers = quotes.filter((x) => x.changePct > 0).length
+  const decliners = quotes.filter((x) => x.changePct < 0).length
+
+  const range = q && q.high > q.low ? ((q.ltp - q.low) / (q.high - q.low)) * 100 : null
 
   return (
-    <div className="space-y-3">
-      <IndexStrip />
-      {!connected && <div className="card p-3 text-sm down">Connect Angel for live intelligence inputs.</div>}
+    <div className="space-y-5">
+      <PageHeader title="Insights" subtitle="Signals derived from live prices and today's news." />
 
-      <div className="grid gap-3 lg:grid-cols-3">
-        <Card title="Pre-market / open bias">
-          <Chip tone={bias === 'Bullish' ? 'ok' : bias === 'Bearish' ? 'danger' : 'accent'}>{bias}</Chip>
-          <ul className="mt-3 space-y-1 text-sm" style={{ color: 'var(--text-muted)' }}>
-            <li>• Nifty: {nifty ? `${inr(nifty.ltp)} (${pct(nifty.changePct)})` : '—'}</li>
-            <li>• Derived from live index quote only (no dummy narrative)</li>
-            <li>• Pair with news river before entries</li>
-          </ul>
-        </Card>
-        <Card title="What matters now">
-          {!news.length ? (
-            <div className="text-sm" style={{ color: 'var(--text-muted)' }}>Waiting for live news</div>
-          ) : (
-            news.slice(0, 4).map((n) => (
-              <div key={n.id} className="mb-2 border-b pb-2 text-sm" style={{ borderColor: 'var(--border)' }}>
-                <Chip tone={n.impact === 'Bullish' ? 'ok' : n.impact === 'Bearish' ? 'danger' : 'accent'}>{n.impact}</Chip>
-                <div className="mt-1 font-medium">{n.headline}</div>
+      <ConnectNotice />
+
+      <IndexStrip />
+
+      <div className="grid gap-5 lg:grid-cols-3">
+        <Card title="Market mood">
+          {bias && nifty ? (
+            <>
+              <div className="flex items-center gap-2">
+                <Chip tone={bias.tone}>{bias.label}</Chip>
+                <span className="mono ty-footnote" style={{ color: 'var(--text-muted)' }}>
+                  Nifty 50 {pct(nifty.changePct)}
+                </span>
               </div>
-            ))
+              <p className="ty-subhead mt-3" style={{ color: 'var(--text-muted)' }}>
+                {bias.text}
+              </p>
+            </>
+          ) : (
+            <p className="ty-subhead" style={{ color: 'var(--text-muted)' }}>
+              Available once index prices load.
+            </p>
           )}
         </Card>
-        <Card title="Setup readiness">
-          <div className="mono text-4xl font-bold" style={{ color: 'var(--accent)' }}>
-            {q ? Math.min(95, Math.round(55 + Math.abs(q.changePct) * 10 + (q.volume > 0 ? 10 : 0))) : 0}
-          </div>
-          <div className="mt-2 text-xs" style={{ color: 'var(--text-muted)' }}>Heuristic from live move + volume presence</div>
+
+        <Card title="Breadth" subtitle="Across tracked stocks">
+          {quotes.length ? (
+            <>
+              <div className="flex items-baseline gap-4">
+                <span className="stat-value up">{advancers} up</span>
+                <span className="stat-value down">{decliners} down</span>
+              </div>
+              <div className="mt-4 flex h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--surface-2)' }}>
+                <div style={{ width: `${(advancers / quotes.length) * 100}%`, background: 'var(--buy)' }} />
+                <div style={{ width: `${(decliners / quotes.length) * 100}%`, background: 'var(--sell)' }} />
+              </div>
+            </>
+          ) : (
+            <p className="ty-subhead" style={{ color: 'var(--text-muted)' }}>
+              Available once stock prices load.
+            </p>
+          )}
+        </Card>
+
+        <Card
+          title="What matters now"
+          action={
+            <Link to="/news" className="text-[14px]" style={{ color: 'var(--accent)' }}>
+              All news
+            </Link>
+          }
+          bodyClassName="!py-1"
+        >
+          {news.length ? (
+            news.slice(0, 3).map((n) => {
+              const t = impactLabel(n.impact)
+              return (
+                <div key={n.id} className="list-row">
+                  <div className="min-w-0">
+                    <div className="list-row-label line-clamp-2">{n.headline}</div>
+                    <div className="list-row-desc">{timeAgo(n.time)}</div>
+                  </div>
+                  <Chip tone={t.tone}>{t.label}</Chip>
+                </div>
+              )
+            })
+          ) : (
+            <p className="ty-subhead py-3" style={{ color: 'var(--text-muted)' }}>
+              Loading headlines…
+            </p>
+          )}
         </Card>
       </div>
 
       <Card
-        title={q ? `Symbol dossier · ${q.symbol}` : 'Symbol dossier'}
-        action={<Button variant="primary" disabled={!q} onClick={() => navigate('/trade')}>Trade</Button>}
+        title={q ? `${bySymbol(q.symbol)?.name ?? q.symbol}` : 'Stock snapshot'}
+        subtitle={q ? `${q.symbol} · ${q.exchange}` : undefined}
+        action={
+          q ? (
+            <Button size="sm" variant="primary" onClick={() => navigate(`/trade?symbol=${q.symbol}`)}>
+              Trade {q.symbol}
+            </Button>
+          ) : null
+        }
       >
-        <div className="mb-3 flex flex-wrap gap-2">
-          {quotes.map((s) => (
-            <button key={s.symbol} type="button" className="chip" onClick={() => setSelectedSymbol(s.symbol)}>
-              {s.symbol}
-            </button>
-          ))}
-        </div>
+        {quotes.length ? (
+          <div className="scroll-x mb-5">
+            <Segmented
+              value={q?.symbol ?? ''}
+              onChange={setSelectedSymbol}
+              options={quotes.slice(0, 10).map((s) => ({ id: s.symbol, label: s.symbol }))}
+            />
+          </div>
+        ) : null}
+
         {q ? (
-          <>
-            <div className="mono text-3xl font-bold">{inr(q.ltp)}</div>
-            <div className={clsx('mono text-sm', q.changePct >= 0 ? 'up' : 'down')}>{pct(q.changePct)}</div>
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat label="Open" value={inr(q.open)} />
-              <Stat label="High" value={inr(q.high)} />
-              <Stat label="Low" value={inr(q.low)} />
-              <Stat label="Prev" value={inr(q.prevClose)} />
+          <div className="grid gap-6 md:grid-cols-[1fr_1fr]">
+            <div>
+              <div className="mono text-[34px] font-semibold leading-none">{inr(q.ltp)}</div>
+              <div className="mt-2 text-[15px]">
+                <Change value={q.change} pctValue={q.changePct} />
+              </div>
+              {range !== null ? (
+                <div className="mt-6">
+                  <div className="flex justify-between ty-caption" style={{ color: 'var(--text-soft)' }}>
+                    <span>Day low {inr(q.low)}</span>
+                    <span>Day high {inr(q.high)}</span>
+                  </div>
+                  <div className="relative mt-2 h-1.5 rounded-full" style={{ background: 'var(--surface-2)' }}>
+                    <div
+                      className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2"
+                      style={{ left: `${range}%`, background: 'var(--surface)', borderColor: 'var(--accent)' }}
+                    />
+                  </div>
+                  <p className="ty-footnote mt-3" style={{ color: 'var(--text-muted)' }}>
+                    Trading in the {range > 66 ? 'upper' : range < 33 ? 'lower' : 'middle'} third of today's range.
+                  </p>
+                </div>
+              ) : null}
             </div>
-          </>
+            <div className="rounded-2xl px-4" style={{ background: 'var(--surface-2)' }}>
+              <ListRow label="Open">{inr(q.open)}</ListRow>
+              <ListRow label="Previous close">{inr(q.prevClose)}</ListRow>
+              <ListRow label="Gap at open">{pct(q.prevClose ? ((q.open - q.prevClose) / q.prevClose) * 100 : 0)}</ListRow>
+              <ListRow label="Volume">{compact(q.volume)}</ListRow>
+            </div>
+          </div>
         ) : (
-          <div className="text-sm" style={{ color: 'var(--text-muted)' }}>No quote</div>
+          <EmptyState title="No stock data yet" description="Connect Angel One to see live stock details." />
         )}
       </Card>
+
+      <p className="ty-caption px-1" style={{ color: 'var(--text-soft)' }}>
+        Insights are generated automatically from market data. They are not investment advice.
+      </p>
     </div>
   )
 }

@@ -1,265 +1,462 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { IndexStrip } from '@/components/IndexStrip'
-import { Button, Card, Chip, Segmented, Stat } from '@/components/ui'
+import { ConnectNotice } from '@/components/PageBits'
+import { confirmModeSwitch } from '@/components/Header'
+import { Button, Card, Change, Chip, EmptyState, Field, ListRow, Notice, PageHeader, Stat, Switch } from '@/components/ui'
 import { apiCancelOrder, apiPlaceOrder } from '@/lib/api'
 import { jwtFromSession } from '@/lib/angel'
-import { bySymbol } from '@/lib/instruments'
-import { inr } from '@/lib/format'
+import { bySymbol, equityUniverse } from '@/lib/instruments'
+import { inr, money, orderStatus, sideLabel, toNum } from '@/lib/format'
 import { useAppStore } from '@/store/appStore'
 import { useLiveStore } from '@/store/liveStore'
 
-export function Trade() {
-  const { selectedSymbol, setSelectedSymbol, risk, setRisk, tradeMode } = useAppStore()
-  const { quotes, orders, rms, refreshAll, connected } = useLiveStore()
-  const q = quotes.find((x) => x.symbol === selectedSymbol) || quotes[0]
-  const ins = bySymbol(q?.symbol || selectedSymbol)
+type Side = 'BUY' | 'SELL'
+type OrderType = 'LIMIT' | 'MARKET' | 'STOPLOSS_LIMIT' | 'STOPLOSS_MARKET'
+type Product = 'INTRADAY' | 'DELIVERY' | 'CARRYFORWARD'
 
-  const [side, setSide] = useState<'BUY' | 'SELL'>('BUY')
-  const [orderType, setOrderType] = useState<'MARKET' | 'LIMIT' | 'STOPLOSS_LIMIT' | 'STOPLOSS_MARKET'>('LIMIT')
-  const [product, setProduct] = useState<'DELIVERY' | 'INTRADAY' | 'CARRYFORWARD'>('INTRADAY')
+const orderTypeLabels: Record<OrderType, string> = {
+  LIMIT: 'Limit',
+  MARKET: 'Market',
+  STOPLOSS_LIMIT: 'Stop-loss limit (SL)',
+  STOPLOSS_MARKET: 'Stop-loss market (SL-M)',
+}
+
+const productLabels: Record<Product, string> = {
+  INTRADAY: 'Intraday (MIS)',
+  DELIVERY: 'Delivery (CNC)',
+  CARRYFORWARD: 'Carry forward (NRML)',
+}
+
+function isOpenOrder(o: any) {
+  const s = String(o.status).toLowerCase()
+  return s.includes('open') || s.includes('trigger') || s.includes('pending')
+}
+
+export function Trade() {
+  const { selectedSymbol, setSelectedSymbol, risk, setRisk, tradeMode, setTradeMode } = useAppStore()
+  const { quotes, orders, positions, rms, refreshAll, connected } = useLiveStore()
+  const [params] = useSearchParams()
+
+  const [side, setSide] = useState<Side>(params.get('side') === 'SELL' ? 'SELL' : 'BUY')
+  const [orderType, setOrderType] = useState<OrderType>('LIMIT')
+  const [product, setProduct] = useState<Product>('INTRADAY')
   const [qty, setQty] = useState(1)
   const [price, setPrice] = useState(0)
   const [sl, setSl] = useState(0)
   const [tp, setTp] = useState(0)
-  const [step, setStep] = useState<1 | 2 | 3>(1)
-  const [msg, setMsg] = useState('')
+  const [step, setStep] = useState<'details' | 'review'>('details')
+  const [result, setResult] = useState<{ tone: 'ok' | 'danger' | 'info'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (!q) return
-    setPrice(Number(q.ltp.toFixed(2)))
-    setSl(Number((q.ltp * 0.99).toFixed(2)))
-    setTp(Number((q.ltp * 1.02).toFixed(2)))
-  }, [q?.symbol, q?.ltp])
+    const s = params.get('symbol')
+    if (s && bySymbol(s)) setSelectedSymbol(s)
+  }, [params, setSelectedSymbol])
 
+  const ins = bySymbol(selectedSymbol) ?? equityUniverse()[0]
+  const q = quotes.find((x) => x.symbol === ins.symbol)
+  const ltp = q?.ltp ?? 0
 
-  const riskAmt = Math.abs(price - sl) * qty
-  const rewardAmt = Math.abs(tp - price) * qty
+  useEffect(() => {
+    if (!ltp) return
+    const dir = side === 'BUY' ? 1 : -1
+    setPrice(Number(ltp.toFixed(2)))
+    setSl(Number((ltp * (1 - dir * 0.01)).toFixed(2)))
+    setTp(Number((ltp * (1 + dir * 0.02)).toFixed(2)))
+    // Only reset levels when the stock or side changes, not on every tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ins.symbol, side, Boolean(ltp)])
+
+  const isMarket = orderType === 'MARKET' || orderType === 'STOPLOSS_MARKET'
+  const entry = isMarket ? ltp : price
+  const riskAmt = sl ? Math.abs(entry - sl) * qty : 0
+  const rewardAmt = tp ? Math.abs(tp - entry) * qty : 0
   const rr = riskAmt > 0 ? rewardAmt / riskAmt : 0
-  const blocked =
-    !connected ||
-    risk.killSwitch ||
-    (risk.strictStopLoss && !sl) ||
-    (tradeMode === 'live' && riskAmt > (risk.maxDailyLoss * risk.maxRiskPct) / 100)
+  const perTradeLimit = (risk.maxDailyLoss * risk.maxRiskPct) / 100
+  const openPositions = positions.filter((p: any) => toNum(p.netqty) !== 0).length
+
+  const issues = useMemo(() => {
+    const list: string[] = []
+    if (!connected) list.push('Connect Angel One to place orders.')
+    if (risk.killSwitch) list.push('New orders are paused. Turn off “Pause new orders” to continue.')
+    if (qty < 1 || !Number.isInteger(qty)) list.push('Quantity must be a whole number of at least 1.')
+    if (!isMarket && price <= 0) list.push('Enter a limit price.')
+    if (risk.strictStopLoss && !sl) list.push('A stop-loss is required by your risk settings.')
+    if (sl && entry && side === 'BUY' && sl >= entry) list.push('For a buy order, the stop-loss must be below the entry price.')
+    if (sl && entry && side === 'SELL' && sl <= entry) list.push('For a sell order, the stop-loss must be above the entry price.')
+    if (riskAmt > perTradeLimit)
+      list.push(`This trade risks ${money(riskAmt, 0)}, above your per-trade limit of ${money(perTradeLimit, 0)}.`)
+    if (openPositions >= risk.maxPositions)
+      list.push(`You already have ${openPositions} open positions, which is your limit.`)
+    return list
+  }, [connected, risk, qty, isMarket, price, sl, entry, side, riskAmt, perTradeLimit, openPositions])
 
   async function submit() {
-    const jwt = jwtFromSession()
-    if (!jwt || !ins) {
-      setMsg('Missing Angel session or instrument token')
+    setResult(null)
+    if (tradeMode === 'paper') {
+      setResult({
+        tone: 'info',
+        text: `Paper order recorded: ${sideLabel(side)} ${qty} ${ins.symbol} at ${money(entry)}. No real order was sent.`,
+      })
+      setStep('details')
       return
     }
-    if (tradeMode === 'paper') {
-      setMsg(`PAPER ${side} ${qty} ${ins.symbol} recorded locally (switch to LIVE to hit Angel).`)
-      setStep(1)
+    const jwt = jwtFromSession()
+    if (!jwt) {
+      setResult({ tone: 'danger', text: 'Your Angel One session has expired. Reconnect and try again.' })
       return
     }
     setBusy(true)
-    const angelOrderType =
-      orderType === 'MARKET'
-        ? 'MARKET'
-        : orderType === 'LIMIT'
-          ? 'LIMIT'
-          : orderType === 'STOPLOSS_LIMIT'
-            ? 'STOPLOSS_LIMIT'
-            : 'STOPLOSS_MARKET'
     const res = await apiPlaceOrder(jwt, {
-      variety: 'NORMAL',
+      variety: orderType.startsWith('STOPLOSS') ? 'STOPLOSS' : 'NORMAL',
       tradingsymbol: ins.tradingsymbol,
       symboltoken: ins.token,
       transactiontype: side,
       exchange: ins.exchange,
-      ordertype: angelOrderType,
+      ordertype: orderType,
       producttype: product,
       duration: 'DAY',
-      price: angelOrderType === 'MARKET' || angelOrderType === 'STOPLOSS_MARKET' ? '0' : String(price),
+      price: isMarket ? '0' : String(price),
       squareoff: '0',
       stoploss: '0',
       quantity: String(qty),
-      triggerprice:
-        angelOrderType === 'STOPLOSS_LIMIT' || angelOrderType === 'STOPLOSS_MARKET' ? String(sl) : '0',
+      triggerprice: orderType.startsWith('STOPLOSS') ? String(sl) : '0',
     })
     setBusy(false)
     const data = res.data as any
     if (data?.status && data?.data?.orderid) {
-      setMsg(`Order placed · id ${data.data.orderid}`)
+      setResult({ tone: 'ok', text: `Order placed. Order ID ${data.data.orderid}.` })
+      setStep('details')
       await refreshAll()
-      setStep(1)
     } else {
-      setMsg(data?.message || data?._note || 'Order failed — check static IP whitelist / margins / session')
+      setResult({
+        tone: 'danger',
+        text: `Order not placed. ${data?.message || 'Check your margin, session, and registered static IP.'}`,
+      })
     }
   }
 
-  return (
-    <div className="space-y-3">
-      <IndexStrip />
-      {!connected && (
-        <div className="card p-3 text-sm down">Connect Angel One first to trade live.</div>
-      )}
+  async function cancelOrder(o: any) {
+    const jwt = jwtFromSession()
+    if (!jwt) return
+    await apiCancelOrder(jwt, String(o.orderid), o.variety || 'NORMAL')
+    await refreshAll()
+  }
 
-      <div className="grid gap-3 xl:grid-cols-[1.3fr_0.9fr]">
-        <Card
-          title="Order Execution"
+  async function cancelAll() {
+    const open = orders.filter(isOpenOrder)
+    if (!open.length) {
+      setResult({ tone: 'info', text: 'There are no open orders to cancel.' })
+      return
+    }
+    if (!window.confirm(`Cancel all ${open.length} open orders?`)) return
+    const jwt = jwtFromSession()
+    if (!jwt) return
+    for (const o of open) await apiCancelOrder(jwt, String(o.orderid), o.variety || 'NORMAL')
+    setResult({ tone: 'info', text: `Cancellation requested for ${open.length} open orders.` })
+    await refreshAll()
+  }
+
+  const placeLabel = `Place ${tradeMode === 'paper' ? 'paper ' : ''}${side === 'BUY' ? 'buy' : 'sell'} order`
+  const openCount = orders.filter(isOpenOrder).length
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Trade" subtitle="Place orders on NSE and BSE through your Angel One account." />
+
+      <ConnectNotice message="Connect your account to see live prices and place orders." />
+      {tradeMode === 'paper' ? (
+        <Notice
+          tone="info"
+          title="Paper trading is on"
           action={
-            <div className="flex gap-2 text-xs">
-              <Chip tone={step === 1 ? 'accent' : 'default'}>1 Intent</Chip>
-              <Chip tone={step === 2 ? 'accent' : 'default'}>2 Risk</Chip>
-              <Chip tone={step === 3 ? 'accent' : 'default'}>3 Confirm</Chip>
-            </div>
+            <Button size="sm" onClick={() => confirmModeSwitch('live') && setTradeMode('live')}>
+              Switch to live
+            </Button>
           }
         >
-          <div className="mb-3 flex flex-wrap gap-2">
-            {quotes.map((s) => (
-              <button key={s.symbol} type="button" className="chip" onClick={() => setSelectedSymbol(s.symbol)}>
-                {s.symbol}
+          Orders are simulated and are not sent to the exchange.
+        </Notice>
+      ) : (
+        <Notice tone="warn" title="Live trading is on">
+          Orders are sent to Angel One and use real money.
+        </Notice>
+      )}
+
+      <div className="grid gap-5 xl:grid-cols-[1.35fr_0.9fr]">
+        <Card
+          title={step === 'details' ? 'New order' : 'Review order'}
+          subtitle={step === 'details' ? 'Step 1 of 2' : 'Step 2 of 2'}
+        >
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+            <Field label="Stock" className="w-full sm:w-64">
+              <select
+                className="field"
+                value={ins.symbol}
+                onChange={(e) => {
+                  setSelectedSymbol(e.target.value)
+                  setStep('details')
+                }}
+              >
+                {equityUniverse().map((s) => (
+                  <option key={s.symbol} value={s.symbol}>
+                    {s.name} ({s.symbol})
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="text-right">
+              <div className="stat-label">Last price</div>
+              <div className="mono text-[26px] font-semibold leading-tight">{ltp ? inr(ltp) : '—'}</div>
+              {q ? <Change value={q.change} pctValue={q.changePct} /> : null}
+            </div>
+          </div>
+
+          <div className="mb-5 grid grid-cols-2 gap-1 rounded-full p-[3px]" style={{ background: 'var(--surface-2)' }}>
+            {(['BUY', 'SELL'] as Side[]).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => {
+                  setSide(s)
+                  setStep('details')
+                }}
+                className="rounded-full py-2 text-[15px] font-medium transition"
+                style={{
+                  background: side === s ? (s === 'BUY' ? 'var(--buy)' : 'var(--sell)') : 'transparent',
+                  color: side === s ? '#fff' : 'var(--text-muted)',
+                }}
+              >
+                {s === 'BUY' ? 'Buy' : 'Sell'}
               </button>
             ))}
           </div>
 
-          <div className="mb-4 flex items-end justify-between gap-3">
-            <div>
-              <div className="text-sm font-semibold">{q?.symbol || '—'}</div>
-              <div className="mono text-2xl font-bold">{q ? inr(q.ltp) : '—'}</div>
-            </div>
-            <Segmented value={side} options={[{ id: 'BUY', label: 'BUY' }, { id: 'SELL', label: 'SELL' }]} onChange={setSide} />
-          </div>
+          {step === 'details' && (
+            <div className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Order type">
+                  <select className="field" value={orderType} onChange={(e) => setOrderType(e.target.value as OrderType)}>
+                    {Object.entries(orderTypeLabels).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Product">
+                  <select className="field" value={product} onChange={(e) => setProduct(e.target.value as Product)}>
+                    {Object.entries(productLabels).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Quantity" hint="Number of shares">
+                  <input
+                    className="field mono"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    step={1}
+                    value={qty}
+                    onChange={(e) => setQty(Number(e.target.value))}
+                  />
+                </Field>
+                <Field label="Limit price (₹)" hint={isMarket ? 'Executes at the best available price' : undefined}>
+                  <input
+                    className="field mono"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.05"
+                    disabled={isMarket}
+                    value={isMarket ? '' : price}
+                    placeholder={isMarket ? 'Market price' : ''}
+                    onChange={(e) => setPrice(Number(e.target.value))}
+                  />
+                </Field>
+                <Field
+                  label="Stop-loss (₹)"
+                  hint={orderType.startsWith('STOPLOSS') ? 'Also used as the trigger price' : 'Used to calculate your risk'}
+                >
+                  <input
+                    className="field mono"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.05"
+                    value={sl || ''}
+                    onChange={(e) => setSl(Number(e.target.value))}
+                  />
+                </Field>
+                <Field label="Target (₹)" hint="For planning only; not sent to the exchange">
+                  <input
+                    className="field mono"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.05"
+                    value={tp || ''}
+                    onChange={(e) => setTp(Number(e.target.value))}
+                  />
+                </Field>
+              </div>
 
-          {step === 1 && (
-            <div className="space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Order type</label>
-                  <select className="field mt-1" value={orderType} onChange={(e) => setOrderType(e.target.value as typeof orderType)}>
-                    <option value="MARKET">MARKET</option>
-                    <option value="LIMIT">LIMIT</option>
-                    <option value="STOPLOSS_LIMIT">SL</option>
-                    <option value="STOPLOSS_MARKET">SL-M</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Product</label>
-                  <select className="field mt-1" value={product} onChange={(e) => setProduct(e.target.value as typeof product)}>
-                    <option value="DELIVERY">CNC / DELIVERY</option>
-                    <option value="INTRADAY">MIS / INTRADAY</option>
-                    <option value="CARRYFORWARD">NRML</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Qty</label>
-                  <input className="field mt-1" type="number" value={qty} onChange={(e) => setQty(Number(e.target.value))} />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Price</label>
-                  <input className="field mt-1" type="number" value={price} onChange={(e) => setPrice(Number(e.target.value))} />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Stop / trigger</label>
-                  <input className="field mt-1" type="number" value={sl} onChange={(e) => setSl(Number(e.target.value))} />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold" style={{ color: 'var(--text-soft)' }}>Target (UI)</label>
-                  <input className="field mt-1" type="number" value={tp} onChange={(e) => setTp(Number(e.target.value))} />
-                </div>
+              <div className="grid grid-cols-2 gap-4 rounded-2xl p-4 sm:grid-cols-4" style={{ background: 'var(--surface-2)' }}>
+                <Stat label="Order value" value={money(entry * qty, 0)} />
+                <Stat label="Max loss" value={money(riskAmt, 0)} tone={riskAmt ? 'down' : undefined} />
+                <Stat label="Potential gain" value={money(rewardAmt, 0)} tone={rewardAmt ? 'up' : undefined} />
+                <Stat label="Reward to risk" value={rr ? `${rr.toFixed(2)} : 1` : '—'} />
               </div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <Stat label="Notional" value={`₹${inr(price * qty, 0)}`} />
-                <Stat label="Risk" value={`₹${inr(riskAmt, 0)}`} tone="down" />
-                <Stat label="Reward" value={`₹${inr(rewardAmt, 0)}`} tone="up" />
-                <Stat label="R:R" value={rr.toFixed(2)} />
-              </div>
-              <Button variant="primary" disabled={!q} onClick={() => setStep(2)}>Review Risk</Button>
+
+              <Button variant="primary" size="lg" className="w-full sm:w-auto" disabled={!ltp && isMarket} onClick={() => setStep('review')}>
+                Review order
+              </Button>
             </div>
           )}
 
-          {step === 2 && (
-            <div className="space-y-3">
-              <div className="rounded-xl border p-3 text-sm" style={{ borderColor: 'var(--border)', background: 'var(--surface-2)' }}>
-                {tradeMode.toUpperCase()} {side} {qty} {q?.symbol} · {product} / {orderType}
-                <div className="mono mt-1">Entry {price} · SL/trigger {sl} · TP {tp}</div>
-                {blocked && <div className="mt-2 down">Blocked by risk gates or disconnected session.</div>}
+          {step === 'review' && (
+            <div className="space-y-5">
+              <div className="rounded-2xl px-4" style={{ background: 'var(--surface-2)' }}>
+                <ListRow label="Action">
+                  <span className={side === 'BUY' ? 'up' : 'down'}>
+                    {sideLabel(side)} {qty} × {ins.symbol}
+                  </span>
+                </ListRow>
+                <ListRow label="Order type">{orderTypeLabels[orderType]}</ListRow>
+                <ListRow label="Product">{productLabels[product]}</ListRow>
+                <ListRow label="Price">{isMarket ? `Market (≈ ${money(ltp)})` : money(price)}</ListRow>
+                <ListRow label="Stop-loss">{sl ? money(sl) : 'None'}</ListRow>
+                <ListRow label="Target">{tp ? money(tp) : 'None'}</ListRow>
+                <ListRow label="Estimated value">{money(entry * qty)}</ListRow>
+                <ListRow label="Mode">{tradeMode === 'paper' ? 'Paper (simulated)' : 'Live (real money)'}</ListRow>
               </div>
-              <div className="flex gap-2">
-                <Button onClick={() => setStep(1)}>Back</Button>
-                <Button variant="primary" disabled={blocked} onClick={() => setStep(3)}>Continue</Button>
-              </div>
-            </div>
-          )}
 
-          {step === 3 && (
-            <div className="space-y-3">
-              <div className="text-sm">Confirm sending to Angel One (or paper log).</div>
-              <div className="flex gap-2">
-                <Button onClick={() => setStep(2)}>Back</Button>
-                <Button variant={side === 'BUY' ? 'buy' : 'sell'} disabled={busy} onClick={submit}>
-                  Confirm {side}
+              {issues.length > 0 ? (
+                <Notice tone="danger" title="This order can't be placed yet">
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                    {issues.map((i) => (
+                      <li key={i}>{i}</li>
+                    ))}
+                  </ul>
+                </Notice>
+              ) : (
+                <Notice tone="ok">All risk checks passed.</Notice>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => setStep('details')}>Edit order</Button>
+                <Button
+                  variant={side === 'BUY' ? 'buy' : 'sell'}
+                  size="lg"
+                  disabled={busy || issues.length > 0}
+                  onClick={submit}
+                >
+                  {busy ? 'Placing order…' : placeLabel}
                 </Button>
               </div>
             </div>
           )}
-          {msg && <div className="mt-3 text-sm" style={{ color: 'var(--text-muted)' }}>{msg}</div>}
+
+          {result && (
+            <div className="mt-5">
+              <Notice tone={result.tone}>{result.text}</Notice>
+            </div>
+          )}
         </Card>
 
-        <div className="space-y-3">
-          <Card title="Funds (RMS)">
+        <div className="space-y-5">
+          <Card title="Funds" subtitle="From your Angel One account">
             {rms ? (
-              <div className="grid grid-cols-2 gap-3">
-                <Stat label="Available" value={rms.availablecash || rms.net} />
-                <Stat label="Collateral" value={rms.collateral || '—'} />
-                <Stat label="Utilized" value={rms.utiliseddebits || rms.utilisedpayout || '—'} />
-                <Stat label="Net" value={rms.net || '—'} />
+              <div className="grid grid-cols-2 gap-4">
+                <Stat label="Available cash" value={money(rms.availablecash ?? rms.net, 0)} />
+                <Stat label="Net balance" value={money(rms.net, 0)} />
+                <Stat label="Used margin" value={money(rms.utiliseddebits, 0)} />
+                <Stat label="Collateral" value={money(rms.collateral, 0)} />
               </div>
             ) : (
-              <div className="text-sm" style={{ color: 'var(--text-muted)' }}>RMS not loaded</div>
+              <p className="ty-subhead" style={{ color: 'var(--text-muted)' }}>
+                {connected ? 'Loading your funds…' : 'Connect Angel One to see your available funds.'}
+              </p>
             )}
           </Card>
-          <Card title="Risk">
-            <label className="flex items-center justify-between text-sm">
-              <span>Kill-switch</span>
-              <input type="checkbox" checked={risk.killSwitch} onChange={(e) => setRisk({ killSwitch: e.target.checked })} />
-            </label>
-            <label className="mt-2 flex items-center justify-between text-sm">
-              <span>Strict SL</span>
-              <input type="checkbox" checked={risk.strictStopLoss} onChange={(e) => setRisk({ strictStopLoss: e.target.checked })} />
-            </label>
+
+          <Card title="Risk controls">
+            <div className="list-row">
+              <div>
+                <div className="list-row-label">Pause new orders</div>
+                <div className="list-row-desc">Blocks every new order until turned off</div>
+              </div>
+              <Switch label="Pause new orders" checked={risk.killSwitch} onChange={(v) => setRisk({ killSwitch: v })} />
+            </div>
+            <div className="list-row">
+              <div>
+                <div className="list-row-label">Require stop-loss</div>
+                <div className="list-row-desc">Orders must include a stop-loss price</div>
+              </div>
+              <Switch label="Require stop-loss" checked={risk.strictStopLoss} onChange={(v) => setRisk({ strictStopLoss: v })} />
+            </div>
+            <ListRow label="Max risk per trade">{money(perTradeLimit, 0)}</ListRow>
+            <ListRow label="Open positions">
+              {openPositions} of {risk.maxPositions}
+            </ListRow>
+            <div className="pt-3">
+              <Button variant="danger" className="w-full" disabled={!connected || !openCount} onClick={cancelAll}>
+                Cancel all open orders{openCount ? ` (${openCount})` : ''}
+              </Button>
+            </div>
           </Card>
-          <Button
-            variant="sell"
-            className="w-full"
-            onClick={async () => {
-              const jwt = jwtFromSession()
-              if (!jwt) return
-              const open = orders.filter((o: any) => String(o.status).toUpperCase().includes('OPEN') || String(o.status).toUpperCase().includes('TRIGGER'))
-              for (const o of open.slice(0, 10)) {
-                await apiCancelOrder(jwt, String(o.orderid), o.variety || 'NORMAL')
-              }
-              setMsg(`Cancel requested for ${open.length} open orders`)
-              await refreshAll()
-            }}
-          >
-            Cancel open orders
-          </Button>
         </div>
       </div>
 
-      <Card title="Order book (live)">
-        <table className="table">
-          <thead>
-            <tr><th>Time</th><th>Symbol</th><th>Side</th><th>Qty</th><th>Price</th><th>Status</th></tr>
-          </thead>
-          <tbody>
-            {orders.slice(0, 20).map((o: any, i: number) => (
-              <tr key={`${o.orderid}-${i}`}>
-                <td className="mono text-xs">{o.updatetime}</td>
-                <td>{o.tradingsymbol}</td>
-                <td className={clsx(String(o.transactiontype).toUpperCase() === 'BUY' ? 'up' : 'down')}>{o.transactiontype}</td>
-                <td className="mono">{o.quantity}</td>
-                <td className="mono">{o.price}</td>
-                <td><Chip>{o.status}</Chip></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!orders.length && <div className="text-sm" style={{ color: 'var(--text-muted)' }}>No orders</div>}
+      <Card title="Today's orders" subtitle={orders.length ? `${orders.length} orders` : undefined} bodyClassName="!pt-0">
+        {orders.length ? (
+          <div className="scroll-x">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Stock</th>
+                  <th>Side</th>
+                  <th className="num">Qty</th>
+                  <th className="num">Price</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {orders.slice(0, 25).map((o: any, i: number) => {
+                  const st = orderStatus(o.status)
+                  return (
+                    <tr key={`${o.orderid}-${i}`}>
+                      <td className="mono" style={{ color: 'var(--text-muted)' }}>
+                        {String(o.updatetime || '').split(' ').pop()}
+                      </td>
+                      <td className="font-medium">{String(o.tradingsymbol).replace('-EQ', '')}</td>
+                      <td className={clsx(sideLabel(o.transactiontype) === 'Buy' ? 'up' : 'down')}>
+                        {sideLabel(o.transactiontype)}
+                      </td>
+                      <td className="num mono">{o.quantity}</td>
+                      <td className="num mono">{toNum(o.price) ? inr(toNum(o.price)) : 'Market'}</td>
+                      <td>
+                        <Chip tone={st.tone}>{st.label}</Chip>
+                      </td>
+                      <td className="num">
+                        {isOpenOrder(o) ? (
+                          <Button size="sm" variant="ghost" className="btn-danger-text" onClick={() => cancelOrder(o)}>
+                            Cancel
+                          </Button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState title="No orders today" description="Orders you place will appear here." />
+        )}
       </Card>
     </div>
   )

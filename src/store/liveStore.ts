@@ -45,6 +45,8 @@ type LiveState = {
   gainers: any[]
   losers: any[]
   candles: number[][]
+  candleSymbol: string
+  refreshCandles: (symbol: string) => Promise<void>
   refreshAll: () => Promise<void>
   refreshQuotes: () => Promise<void>
   refreshNews: () => Promise<void>
@@ -87,6 +89,30 @@ export const useLiveStore = create<LiveState>((set, get) => ({
   gainers: [],
   losers: [],
   candles: [],
+  candleSymbol: 'RELIANCE',
+
+  refreshCandles: async (symbol: string) => {
+    set({ candleSymbol: symbol })
+    const jwt = jwtFromSession()
+    const ins = bySymbol(symbol)
+    if (!jwt || !ins) {
+      set({ candles: [] })
+      return
+    }
+    const to = new Date()
+    const from = new Date(to.getTime() - 6 * 60 * 60 * 1000)
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    const c = await apiCandles(jwt, {
+      exchange: ins.exchange,
+      symboltoken: ins.token,
+      interval: 'FIVE_MINUTE',
+      fromdate: fmt(from),
+      todate: fmt(to),
+    })
+    if (get().candleSymbol !== symbol) return
+    set({ candles: Array.isArray((c.data as any)?.data) ? (c.data as any).data : [] })
+  },
 
   refreshNews: async () => {
     const res = await apiNews()
@@ -97,7 +123,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
   refreshQuotes: async () => {
     const jwt = jwtFromSession()
     if (!jwt) {
-      set({ connected: false, lastError: 'Angel session missing — complete onboarding login' })
+      set({ connected: false, lastError: 'Angel One is not connected.' })
       return
     }
     const nseTokens = INSTRUMENTS.filter((i) => i.exchange === 'NSE').map((i) => i.token)
@@ -118,7 +144,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       const message =
         (res.data as any)?.message ||
         (res.data as any)?.errorcode ||
-        'No quote data (login/session may be invalid)'
+        'No prices returned. Your Angel One session may have expired.'
       set({
         lastError: String(message),
         connected: !String(message).toLowerCase().includes('token'),
@@ -156,7 +182,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     try {
       await get().refreshNews()
       if (!jwt) {
-        set({ loading: false, lastError: 'Connect Angel One to load live market + portfolio' })
+        set({ loading: false, lastError: 'Angel One is not connected.' })
         return
       }
 
@@ -172,22 +198,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         apiGainersLosers(jwt, 'PercPriceLosers'),
       ])
 
-      const selected = bySymbol('RELIANCE')
-      let candles: number[][] = []
-      if (selected) {
-        const to = new Date()
-        const from = new Date(to.getTime() - 6 * 60 * 60 * 1000)
-        const fmt = (d: Date) =>
-          `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-        const c = await apiCandles(jwt, {
-          exchange: selected.exchange,
-          symboltoken: selected.token,
-          interval: 'FIVE_MINUTE',
-          fromdate: fmt(from),
-          todate: fmt(to),
-        })
-        candles = Array.isArray((c.data as any)?.data) ? (c.data as any).data : []
-      }
+      await get().refreshCandles(get().candleSymbol)
 
       set({
         holdings: Array.isArray((holdings.data as any)?.data) ? (holdings.data as any).data : [],
@@ -197,13 +208,12 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         rms: (rms.data as any)?.data || null,
         gainers: Array.isArray((gainers.data as any)?.data) ? (gainers.data as any).data.slice(0, 5) : [],
         losers: Array.isArray((losers.data as any)?.data) ? (losers.data as any).data.slice(0, 5) : [],
-        candles,
         loading: false,
       })
     } catch (e) {
       set({
         loading: false,
-        lastError: e instanceof Error ? e.message : 'Refresh failed',
+        lastError: e instanceof Error ? e.message : 'Could not refresh data. Try again.',
       })
     }
   },

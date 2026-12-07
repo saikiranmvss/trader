@@ -1,45 +1,67 @@
 import type { LucideIcon } from 'lucide-react'
 import {
-  Bell,
-  Brain,
+  Activity,
   Briefcase,
   CandlestickChart,
   ClipboardList,
   Home,
-  LayoutGrid,
-  LineChart,
   Newspaper,
   Settings,
   ShoppingCart,
+  Sparkles,
   Star,
-  Target,
   Wallet,
 } from 'lucide-react'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon }
 
-export const navItems: NavItem[] = [
-  { to: '/', label: 'Home', icon: Home },
-  { to: '/markets', label: 'Markets', icon: CandlestickChart },
-  { to: '/watchlists', label: 'Watchlists', icon: Star },
-  { to: '/trade', label: 'Trade', icon: ShoppingCart },
-  { to: '/positions', label: 'Positions', icon: Briefcase },
-  { to: '/orders', label: 'Orders', icon: ClipboardList },
-  { to: '/holdings', label: 'Holdings', icon: Wallet },
-  { to: '/news', label: 'News', icon: Newspaper },
-  { to: '/intelligence', label: 'Intelligence', icon: Brain },
-  { to: '/alerts', label: 'Alerts', icon: Bell },
-  { to: '/analytics', label: 'Analytics', icon: LineChart },
-  { to: '/strategies', label: 'Strategies', icon: Target },
-  { to: '/layout', label: 'Layout', icon: LayoutGrid },
-  { to: '/settings', label: 'Settings', icon: Settings },
-  { to: '/onboarding', label: 'Reconnect Angel', icon: ShoppingCart },
+export type NavGroup = { label: string; items: NavItem[] }
+
+export const navGroups: NavGroup[] = [
+  {
+    label: 'Market',
+    items: [
+      { to: '/', label: 'Overview', icon: Home },
+      { to: '/markets', label: 'Markets', icon: CandlestickChart },
+      { to: '/watchlists', label: 'Watchlist', icon: Star },
+      { to: '/trade', label: 'Trade', icon: ShoppingCart },
+    ],
+  },
+  {
+    label: 'Portfolio',
+    items: [
+      { to: '/positions', label: 'Positions', icon: Briefcase },
+      { to: '/holdings', label: 'Holdings', icon: Wallet },
+      { to: '/orders', label: 'Orders', icon: ClipboardList },
+    ],
+  },
+  {
+    label: 'Research',
+    items: [
+      { to: '/news', label: 'News', icon: Newspaper },
+      { to: '/intelligence', label: 'Insights', icon: Sparkles },
+    ],
+  },
+  {
+    label: 'System',
+    items: [
+      { to: '/alerts', label: 'Status', icon: Activity },
+      { to: '/settings', label: 'Settings', icon: Settings },
+    ],
+  },
 ]
 
+export const navItems: NavItem[] = navGroups.flatMap((g) => g.items)
+
+export const pageTitles: Record<string, string> = {
+  ...Object.fromEntries(navItems.map((i) => [i.to, i.label])),
+  '/onboarding': 'Get started',
+}
+
 export const mobileTabs: NavItem[] = [
-  { to: '/', label: 'Home', icon: Home },
+  { to: '/', label: 'Overview', icon: Home },
   { to: '/markets', label: 'Markets', icon: CandlestickChart },
   { to: '/trade', label: 'Trade', icon: ShoppingCart },
   { to: '/news', label: 'News', icon: Newspaper },
-  { to: '/positions', label: 'Positions', icon: Briefcase },
+  { to: '/positions', label: 'Portfolio', icon: Briefcase },
 ]
