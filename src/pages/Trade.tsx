@@ -208,7 +208,7 @@ export function Trade() {
             </Field>
             <div className="text-right">
               <div className="stat-label">Last price</div>
-              <div className="mono text-[26px] font-semibold leading-tight">{ltp ? inr(ltp) : '—'}</div>
+              <div className="mono text-[28px] font-semibold leading-tight tracking-[-0.026em]">{ltp ? inr(ltp) : '—'}</div>
               {q ? <Change value={q.change} pctValue={q.changePct} /> : null}
             </div>
           </div>

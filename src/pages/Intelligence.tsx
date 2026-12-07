@@ -129,7 +129,7 @@ export function Intelligence() {
         {q ? (
           <div className="grid gap-6 md:grid-cols-[1fr_1fr]">
             <div>
-              <div className="mono text-[34px] font-semibold leading-none">{inr(q.ltp)}</div>
+              <div className="mono text-[34px] font-semibold leading-none tracking-[-0.03em]">{inr(q.ltp)}</div>
               <div className="mt-2 text-[15px]">
                 <Change value={q.change} pctValue={q.changePct} />
               </div>

@@ -87,7 +87,7 @@ export function Markets() {
           ) : (
             <>
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="mono text-[34px] font-semibold leading-none">{inr(q.ltp)}</span>
+                <span className="mono text-[36px] font-semibold leading-none tracking-[-0.03em]">{inr(q.ltp)}</span>
                 <span className="text-[15px]">
                   <Change value={q.change} pctValue={q.changePct} />
                 </span>

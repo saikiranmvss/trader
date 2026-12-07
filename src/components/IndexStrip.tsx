@@ -23,7 +23,7 @@ export function IndexStrip() {
             <div className="ty-footnote font-medium" style={{ color: 'var(--text-muted)' }}>
               {bySymbol(i.symbol)?.name ?? i.symbol}
             </div>
-            <div className="mono mt-1 text-[20px] font-semibold">{inr(i.ltp)}</div>
+            <div className="mono mt-1.5 text-[21px] font-semibold leading-tight tracking-[-0.022em]">{inr(i.ltp)}</div>
             <div className={clsx('mono mt-0.5 text-[13px]', i.changePct >= 0 ? 'up' : 'down')}>
               {signed(i.change)} ({pct(i.changePct)})
             </div>
