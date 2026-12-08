@@ -1,6 +1,8 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js'
 
 export type AdminEnv = {
+  /** Preferred server binding (SUPABASE_URL is unreliable on some Pages setups). */
+  TRADER_SUPABASE_URL?: string
   SUPABASE_URL?: string
   VITE_SUPABASE_URL?: string
   SUPABASE_SERVICE_ROLE_KEY?: string
@@ -34,7 +36,12 @@ export function preflight() {
 }
 
 export function supabaseUrl(env: AdminEnv) {
-  return env.SUPABASE_URL || env.VITE_SUPABASE_URL || ''
+  return (
+    env.TRADER_SUPABASE_URL ||
+    env.SUPABASE_URL ||
+    env.VITE_SUPABASE_URL ||
+    ''
+  )
 }
 
 export function adminEnvStatus(env: AdminEnv) {
