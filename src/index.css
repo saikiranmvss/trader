@@ -129,6 +129,30 @@ body {
     letter-spacing: inherit;
   }
 
+  /* Hand cursor on every interactive control (browsers default buttons to an arrow). */
+  button:not(:disabled):not([aria-disabled='true']),
+  a[href],
+  summary,
+  label[for],
+  select:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='link'],
+  [role='tab'],
+  [role='menuitem'],
+  [role='option'],
+  [role='switch'],
+  [tabindex]:not([tabindex='-1']):not(input):not(textarea):not(select) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled='true'],
+  select:disabled,
+  input:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+
   ::selection {
     background: var(--accent-bg);
   }
@@ -298,7 +322,9 @@ body {
   color: var(--text-muted);
 }
 
-button.chip {
+button.chip,
+.chip[role='button'],
+.chip.cursor-pointer {
   cursor: pointer;
 }
 
@@ -572,6 +598,7 @@ select.field {
   border-radius: 980px;
   font-size: 14px;
   letter-spacing: -0.006em;
+  cursor: pointer;
 }
 
 .search-pill:hover {
@@ -583,6 +610,23 @@ select.field {
   font-size: 14px;
   letter-spacing: -0.006em;
   line-height: 1.3;
+  cursor: pointer;
+}
+
+.ticker-card,
+a.list-row,
+button.list-row,
+.list-row[href],
+.table tbody tr.cursor-pointer,
+.table tbody td.cursor-pointer,
+.cursor-pointer {
+  cursor: pointer;
+}
+
+/* Clickable table body rows often rely only on onClick — give them the hand when marked. */
+.table tbody tr[onclick],
+.table tbody tr.cursor-pointer:hover {
+  cursor: pointer;
 }
 
 .hairline {
