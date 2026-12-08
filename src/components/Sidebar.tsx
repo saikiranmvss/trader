@@ -1,8 +1,12 @@
 import { NavLink } from 'react-router-dom'
 import clsx from 'clsx'
-import { navGroups } from '@/nav'
+import { navGroupsFor } from '@/nav'
+import { useAuthStore } from '@/store/authStore'
 
 export function Sidebar() {
+  const isAdmin = useAuthStore((s) => s.isAdmin)
+  const groups = navGroupsFor(isAdmin)
+
   return (
     <aside
       className="shell-sidebar hidden md:flex w-[76px] xl:w-[232px] shrink-0 flex-col"
@@ -16,7 +20,7 @@ export function Sidebar() {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-2.5 pb-6 xl:px-3" aria-label="Main">
-        {navGroups.map((group) => (
+        {groups.map((group) => (
           <div key={group.label} className="mt-4 first:mt-1">
             <div
               className="hidden px-3 pb-1.5 text-[12px] font-medium xl:block"

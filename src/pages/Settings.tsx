@@ -141,16 +141,21 @@ export function Settings() {
                 : 'Add Supabase URL and anon key to enable accounts.'
           }
         >
-          <div className="flex gap-2">
-            {user ? (
-              <Button size="sm" variant="danger" onClick={signOutAccount}>
-                Log out
-              </Button>
-            ) : (
-              <Button size="sm" variant="primary" onClick={() => navigate('/auth')}>
-                Log in
-              </Button>
-            )}
+          <div className="flex flex-wrap gap-2">
+              {user ? (
+                <>
+                  <Button size="sm" onClick={() => navigate('/account')}>
+                    Account
+                  </Button>
+                  <Button size="sm" variant="danger" onClick={signOutAccount}>
+                    Log out
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" variant="primary" onClick={() => navigate('/auth')}>
+                  Log in
+                </Button>
+              )}
           </div>
         </ListRow>
       </Card>

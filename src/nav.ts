@@ -17,15 +17,17 @@ import {
   Newspaper,
   PieChart,
   Settings,
+  Shield,
   ShoppingCart,
   Sparkles,
   Star,
   Target,
   TrendingUp,
+  UserRound,
   Wallet,
 } from 'lucide-react'
 
-export type NavItem = { to: string; label: string; icon: LucideIcon }
+export type NavItem = { to: string; label: string; icon: LucideIcon; adminOnly?: boolean }
 
 export type NavGroup = { label: string; items: NavItem[] }
 
@@ -75,6 +77,8 @@ export const navGroups: NavGroup[] = [
     label: 'System',
     items: [
       { to: '/status', label: 'Status', icon: Activity },
+      { to: '/account', label: 'Account', icon: UserRound },
+      { to: '/admin', label: 'Admin', icon: Shield, adminOnly: true },
       { to: '/settings', label: 'Settings', icon: Settings },
     ],
   },
@@ -85,6 +89,16 @@ export const navItems: NavItem[] = navGroups.flatMap((g) => g.items)
 export const pageTitles: Record<string, string> = {
   ...Object.fromEntries(navItems.map((i) => [i.to, i.label])),
   '/onboarding': 'Get started',
+  '/auth': 'Account',
+}
+
+export function navGroupsFor(isAdmin: boolean): NavGroup[] {
+  return navGroups
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((i) => !i.adminOnly || isAdmin),
+    }))
+    .filter((g) => g.items.length > 0)
 }
 
 export function titleFor(path: string) {

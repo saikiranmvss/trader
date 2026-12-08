@@ -3,12 +3,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { searchInstruments, useInstrumentsReady } from '@/lib/instruments'
 import { navItems } from '@/nav'
+import { useAuthStore } from '@/store/authStore'
 import { useAppStore } from '@/store/appStore'
 
 type Result = { key: string; type: 'stock' | 'page'; label: string; detail: string; path: string; symbol?: string }
 
 export function CommandPalette() {
   const { commandOpen, setCommandOpen, setSelectedSymbol } = useAppStore()
+  const isAdmin = useAuthStore((s) => s.isAdmin)
   const [q, setQ] = useState('')
   const navigate = useNavigate()
   const ready = useInstrumentsReady()
@@ -36,11 +38,10 @@ export function CommandPalette() {
       symbol: s.symbol,
     }))
     const pages: Result[] = navItems
-      .filter((r) => !query || r.label.toLowerCase().includes(query))
+      .filter((r) => (!r.adminOnly || isAdmin) && (!query || r.label.toLowerCase().includes(query)))
       .map((r) => ({ key: `p-${r.to}`, type: 'page', label: r.label, detail: 'Page', path: r.to }))
     return [...stocks, ...pages].slice(0, 14)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, ready])
+  }, [q, ready, isAdmin])
 
   if (!commandOpen) return null
 

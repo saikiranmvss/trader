@@ -1,15 +1,18 @@
 import { NavLink } from 'react-router-dom'
 import { X } from 'lucide-react'
 import clsx from 'clsx'
-import { navGroups } from '@/nav'
+import { navGroupsFor } from '@/nav'
 import { useAppStore } from '@/store/appStore'
+import { useAuthStore } from '@/store/authStore'
 import { useLiveStore } from '@/store/liveStore'
 import { confirmModeSwitch } from './Header'
 import { Button, Segmented } from './ui'
 
 export function MobileDrawer() {
   const { mobileMenuOpen, setMobileMenuOpen, theme, setTheme, tradeMode, setTradeMode } = useAppStore()
+  const isAdmin = useAuthStore((s) => s.isAdmin)
   const connected = useLiveStore((s) => s.connected)
+  const groups = navGroupsFor(isAdmin)
 
   if (!mobileMenuOpen) return null
 
@@ -46,7 +49,7 @@ export function MobileDrawer() {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-2" aria-label="Main">
-          {navGroups.map((group) => (
+          {groups.map((group) => (
             <div key={group.label} className="mt-3">
               <div className="px-3 pb-1 text-[12px] font-medium" style={{ color: 'var(--text-soft)' }}>
                 {group.label}

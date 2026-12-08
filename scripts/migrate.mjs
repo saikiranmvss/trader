@@ -34,7 +34,15 @@ if (!databaseUrl) {
 }
 
 const schemaPath = path.join(root, 'supabase', 'schema.sql')
-const sql = fs.readFileSync(schemaPath, 'utf8')
+const migrationsDir = path.join(root, 'supabase', 'migrations')
+const files = [
+  schemaPath,
+  ...fs
+    .readdirSync(migrationsDir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()
+    .map((f) => path.join(migrationsDir, f)),
+]
 
 const client = new pg.Client({
   connectionString: databaseUrl,
@@ -44,8 +52,12 @@ const client = new pg.Client({
 try {
   await client.connect()
   console.log('Connected to Supabase Postgres')
-  await client.query(sql)
-  console.log('Migration OK — schema applied')
+  for (const file of files) {
+    const sql = fs.readFileSync(file, 'utf8')
+    console.log('Applying', path.relative(root, file))
+    await client.query(sql)
+  }
+  console.log('Migration OK — schema + migrations applied')
 } catch (err) {
   console.error('Migration failed:', err.message)
   process.exitCode = 1

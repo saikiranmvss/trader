@@ -255,9 +255,26 @@ export function Onboarding() {
         <Button variant="primary" size="lg" className="w-full sm:w-auto sm:min-w-[280px]" disabled={!canContinue || busy} onClick={finish}>
           {onboarded ? 'Done' : 'Continue to TRADER'}
         </Button>
+        {limitsValid && !connectedAs ? (
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true)
+              setOnboarded(true)
+              await syncWorkspaceToSupabase()
+              setBusy(false)
+              navigate('/')
+            }}
+          >
+            Continue without Angel (paper / admin)
+          </Button>
+        ) : null}
         {!canContinue ? (
           <p className="ty-footnote" style={{ color: 'var(--text-soft)' }}>
-            {connectedAs ? 'Set valid risk limits to continue.' : 'Connect Angel One to continue.'}
+            {connectedAs
+              ? 'Set valid risk limits to continue.'
+              : 'Connect Angel One for live portfolio, or continue without it for paper trading and admin.'}
           </p>
         ) : null}
       </div>

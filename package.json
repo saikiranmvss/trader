@@ -11,6 +11,8 @@
     "instruments": "node scripts/build-instruments.mjs",
     "setup": "node scripts/setup.mjs",
     "migrate": "node scripts/migrate.mjs",
+    "seed:admin": "node scripts/seed-admin.mjs",
+    "seed:admin:sql": "node scripts/seed-admin-sql.mjs",
     "pages:dev": "npm run build && wrangler pages dev dist --compatibility-date=2025-12-01",
     "deploy": "npm run build && wrangler pages deploy dist --project-name=trader --branch=main --commit-dirty=true"
   },
