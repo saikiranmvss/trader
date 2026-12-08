@@ -4,6 +4,8 @@ export type RawNews = {
   id: string
   time: string
   source: string
+  /** All channels that carried this (deduped) story. */
+  sources?: string[]
   headline: string
   summary: string
   link?: string

@@ -22,6 +22,7 @@ import { JournalPage } from '@/pages/Journal'
 import { AnalyticsPage } from '@/pages/Analytics'
 import { ToolsPage } from '@/pages/Tools'
 import { ForecastPage } from '@/pages/Forecast'
+import { ScannersPage } from '@/pages/Scanners'
 
 export default function App() {
   return (
@@ -33,6 +34,7 @@ export default function App() {
           <Route path="/stocks" element={<StocksPage />} />
           <Route path="/stock/:symbol" element={<StockPage />} />
           <Route path="/movers" element={<MoversPage />} />
+          <Route path="/scanners" element={<ScannersPage />} />
           <Route path="/sectors" element={<SectorsPage />} />
           <Route path="/derivatives" element={<DerivativesPage />} />
           <Route path="/watchlists" element={<WatchlistsPage />} />

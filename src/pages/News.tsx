@@ -112,7 +112,7 @@ function StoryRow({ n, active, onClick }: { n: NewsItem; active: boolean; onClic
     >
       <div className="flex items-center justify-between gap-2">
         <span className="ty-caption truncate" style={{ color: 'var(--text-soft)' }}>
-          {n.source} · {timeAgo(n.time)} · {n.category}
+          {(n.sources && n.sources.length > 1 ? `${n.sources.length} sources · ${n.sources.slice(0,3).join(", ")}` : n.source)} · {timeAgo(n.time)} · {n.category}
         </span>
         <Chip tone={t.tone}>{t.label}</Chip>
       </div>
@@ -317,7 +317,7 @@ export function News() {
         <Card>
           <EmptyState
             title="Loading headlines"
-            description="Fetching the latest stories from Indian market news sources."
+            description="Stories are pulled from many Indian and global business feeds, then merged when the same headline appears on more than one channel."
             action={<LiveBadge kind="news" />}
           />
         </Card>

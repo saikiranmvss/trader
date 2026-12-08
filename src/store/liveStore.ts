@@ -10,7 +10,7 @@ import {
   apiTrades,
 } from '@/lib/api'
 import { clearAngelSession, jwtFromSession, readAngelSession, saveAngelSession } from '@/lib/angel'
-import { bySymbol } from '@/lib/instruments'
+import { bySymbol, stocksByTier } from '@/lib/instruments'
 import { analyzeNews } from '@/lib/newsIntel'
 import { isGlobal, yahooSpark, type YahooSnap } from '@/lib/yahoo'
 import type { StreamStatus } from '@/lib/stream/angelStream'
@@ -201,6 +201,8 @@ export const KEY_INDICES = ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SEN
 /** Symbols the app always keeps streaming, regardless of the page. */
 export function coreSymbols(state: LiveState) {
   const set = new Set<string>(KEY_INDICES)
+  // Always stream the Nifty 50 so Overview, Movers and Status stay live without opening every page.
+  for (const i of stocksByTier(1)) set.add(i.symbol)
   for (const s of useWatchStore.getState().allSymbols()) set.add(s)
   set.add(useAppStore.getState().selectedSymbol)
   for (const p of state.positions) set.add(stripSeries(p.tradingsymbol))

@@ -5,6 +5,7 @@ import { istNow, marketSession } from '@/lib/format'
 import { titleFor } from '@/nav'
 import { useAppStore } from '@/store/appStore'
 import { useLiveStore } from '@/store/liveStore'
+import { AlertBell } from './AlertBell'
 import { Button, Chip } from './ui'
 
 export function confirmModeSwitch(next: 'paper' | 'live') {
@@ -79,6 +80,8 @@ export function Header() {
         >
           {tradeMode === 'paper' ? 'Paper' : 'Live'}
         </button>
+
+        <AlertBell />
 
         <span
           className="hidden sm:inline-flex"

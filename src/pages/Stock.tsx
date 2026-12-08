@@ -14,6 +14,7 @@ import { useAppStore } from '@/store/appStore'
 import { stripSeries, useLiveStore } from '@/store/liveStore'
 import { paperPositions, usePaperStore } from '@/store/paperStore'
 import { SignalPanel } from '@/components/signals'
+import { classifyQuote } from '@/lib/classify'
 
 function Depth({ symbol }: { symbol: string }) {
   const q = useLiveStore((s) => s.quoteMap[symbol])
@@ -204,6 +205,15 @@ export function StockPage() {
           <Card title="Today">
             {q ? (
               <div className="space-y-4">
+                {classifyQuote(q).length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {classifyQuote(q).map((t) => (
+                      <span key={t.id} title={t.why}>
+                        <Chip tone={t.tone}>{t.label}</Chip>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
                 <div>
                   <div className="stat-label mb-2">Day range</div>
                   <RangeBar low={q.low} high={q.high} value={q.ltp} />

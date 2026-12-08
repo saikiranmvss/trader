@@ -4,6 +4,7 @@ type Item = {
   id: string
   time: string
   source: string
+  sources: string[]
   headline: string
   summary: string
   link: string
@@ -14,14 +15,28 @@ const FEEDS = [
   { source: 'Economic Times', url: 'https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms' },
   { source: 'Economic Times', url: 'https://economictimes.indiatimes.com/markets/stocks/earnings/rssfeeds/2143429.cms' },
   { source: 'Economic Times', url: 'https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms' },
+  { source: 'Economic Times', url: 'https://economictimes.indiatimes.com/markets/forex/rssfeeds/1056496138.cms' },
+  { source: 'Moneycontrol', url: 'https://www.moneycontrol.com/rss/latestnews.xml' },
   { source: 'Moneycontrol', url: 'https://www.moneycontrol.com/rss/marketreports.xml' },
   { source: 'Moneycontrol', url: 'https://www.moneycontrol.com/rss/buzzingstocks.xml' },
   { source: 'Moneycontrol', url: 'https://www.moneycontrol.com/rss/results.xml' },
+  { source: 'Moneycontrol', url: 'https://www.moneycontrol.com/rss/business.xml' },
   { source: 'Business Line', url: 'https://www.thehindubusinessline.com/markets/feeder/default.rss' },
   { source: 'Business Line', url: 'https://www.thehindubusinessline.com/companies/feeder/default.rss' },
+  { source: 'Business Line', url: 'https://www.thehindubusinessline.com/economy/feeder/default.rss' },
   { source: 'Livemint', url: 'https://www.livemint.com/rss/markets' },
   { source: 'Livemint', url: 'https://www.livemint.com/rss/companies' },
+  { source: 'Livemint', url: 'https://www.livemint.com/rss/money' },
   { source: 'NDTV Profit', url: 'https://feeds.feedburner.com/ndtvprofit-latest' },
+  { source: 'Financial Express', url: 'https://www.financialexpress.com/market/feed/' },
+  { source: 'Financial Express', url: 'https://www.financialexpress.com/market/stock-market/feed/' },
+  { source: 'Business Today', url: 'https://www.businesstoday.in/rss/markets' },
+  { source: 'Business Today', url: 'https://www.businesstoday.in/rssfeeds/?category=markets' },
+  { source: 'CNBC TV18', url: 'https://www.cnbctv18.com/commonfeeds/v1/cne/rss/market.xml' },
+  { source: 'Zee Business', url: 'https://www.zeebiz.com/markets.xml' },
+  { source: 'Investing.com', url: 'https://www.investing.com/rss/news_25.rss' },
+  { source: 'Reuters Business', url: 'https://feeds.reuters.com/reuters/businessNews' },
+  { source: 'BBC Business', url: 'https://feeds.bbci.co.uk/news/business/rss.xml' },
 ]
 
 const ENTITIES: Record<string, string> = {
@@ -50,7 +65,6 @@ function decode(s: string) {
 
 function clean(raw: string) {
   const unwrapped = raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-  // Feeds often double-encode markup, so decode before stripping tags.
   return decode(decode(unwrapped).replace(/<[^>]+>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim()
@@ -61,13 +75,24 @@ function tag(chunk: string, name: string) {
   return m ? clean(m[1]) : ''
 }
 
+/** Same story across channels → same key (strip fluff words + punctuation). */
+function fingerprint(headline: string) {
+  return headline
+    .toLowerCase()
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\b(the|a|an|to|of|in|on|for|and|or|as|at|by|with|from|after|before|over|under|vs|versus)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 90)
+}
+
 function parseRss(xml: string, source: string): Item[] {
   const chunks = xml.split(/<item[\s>]/i).slice(1)
-  return chunks.slice(0, 25).flatMap((chunk) => {
+  return chunks.slice(0, 30).flatMap((chunk) => {
     let headline = tag(chunk, 'title')
     if (!headline) return []
     let src = source
-    // Google News titles end with " - Publisher".
     if (source === 'Google News') {
       const pub = tag(chunk, 'source')
       if (pub) {
@@ -85,8 +110,12 @@ function parseRss(xml: string, source: string): Item[] {
         id: `${src}-${headline.slice(0, 60)}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
         time: Number.isFinite(t) ? new Date(t).toISOString() : new Date().toISOString(),
         source: src,
+        sources: [src],
         headline,
-        summary: summary && summary.toLowerCase() !== headline.toLowerCase() && !summary.startsWith(headline) ? summary.slice(0, 400) : '',
+        summary:
+          summary && summary.toLowerCase() !== headline.toLowerCase() && !summary.startsWith(headline)
+            ? summary.slice(0, 400)
+            : '',
         link,
       },
     ]
@@ -100,41 +129,70 @@ export const onRequestGet = async () => {
     FEEDS.map(async (f) => {
       const res = await fetch(f.url, {
         headers: {
-          'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36',
+          'user-agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36',
           accept: 'application/rss+xml, application/xml, text/xml, */*',
         },
-        cf: { cacheTtl: 120, cacheEverything: true },
+        cf: { cacheTtl: 90, cacheEverything: true },
       } as RequestInit)
       if (!res.ok) throw new Error(`${f.source} ${res.status}`)
       return parseRss(await res.text(), f.source)
     }),
   )
 
-  const seen = new Set<string>()
-  const items: Item[] = []
+  const byFp = new Map<string, Item>()
   const errors: string[] = []
+  let feedHits = 0
   for (const row of settled) {
     if (row.status === 'rejected') {
       errors.push(String(row.reason))
       continue
     }
+    feedHits++
     for (const it of row.value) {
-      const key = it.headline.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 70)
-      if (seen.has(key)) continue
-      seen.add(key)
-      items.push(it)
+      const fp = fingerprint(it.headline)
+      if (!fp) continue
+      const prev = byFp.get(fp)
+      if (!prev) {
+        byFp.set(fp, it)
+        continue
+      }
+      // Same story on another channel: keep newest, merge source list.
+      const sources = [...new Set([...(prev.sources || [prev.source]), ...(it.sources || [it.source])])]
+      const newer = it.time > prev.time ? it : prev
+      const older = newer === it ? prev : it
+      byFp.set(fp, {
+        ...newer,
+        sources,
+        source: sources[0],
+        summary: newer.summary || older.summary,
+        link: newer.link || older.link,
+        id: newer.id,
+      })
     }
   }
 
-  const dayAgo = Date.now() - 36 * 3600 * 1000
+  const items = [...byFp.values()]
+  const dayAgo = Date.now() - 48 * 3600 * 1000
   const fresh = items.filter((i) => new Date(i.time).getTime() > dayAgo)
-  const list = (fresh.length >= 15 ? fresh : items).sort((a, b) => b.time.localeCompare(a.time)).slice(0, 120)
+  const list = (fresh.length >= 20 ? fresh : items).sort((a, b) => b.time.localeCompare(a.time)).slice(0, 200)
 
-  return new Response(JSON.stringify({ status: true, count: list.length, errors, data: list, fetchedAt: new Date().toISOString() }), {
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'access-control-allow-origin': '*',
-      'cache-control': 'public, max-age=90',
+  return new Response(
+    JSON.stringify({
+      status: true,
+      count: list.length,
+      feedsOk: feedHits,
+      feedsTried: FEEDS.length,
+      errors,
+      data: list,
+      fetchedAt: new Date().toISOString(),
+    }),
+    {
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'access-control-allow-origin': '*',
+        'cache-control': 'public, max-age=60',
+      },
     },
-  })
+  )
 }

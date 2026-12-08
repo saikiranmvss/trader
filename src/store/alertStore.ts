@@ -13,6 +13,8 @@ export type PriceAlert = {
   createdAt: string
   triggeredAt?: string
   triggeredPrice?: number
+  /** Set when the user opens the alert inbox / alerts page for this trigger. */
+  seenAt?: string
   active: boolean
 }
 
@@ -25,10 +27,14 @@ export const conditionLabels: Record<AlertCondition, string> = {
 
 type AlertState = {
   alerts: PriceAlert[]
+  inboxOpen: boolean
+  setInboxOpen: (v: boolean) => void
   add: (a: Omit<PriceAlert, 'id' | 'createdAt' | 'active'>) => void
   remove: (id: string) => void
   toggle: (id: string) => void
   clearTriggered: () => void
+  markSeen: (id: string) => void
+  markAllSeen: () => void
   check: (quotes: Record<string, { ltp: number; changePct: number }>) => void
 }
 
@@ -46,6 +52,8 @@ export const useAlertStore = create<AlertState>()(
   persist(
     (set, get) => ({
       alerts: [],
+      inboxOpen: false,
+      setInboxOpen: (inboxOpen) => set({ inboxOpen }),
       add: (a) =>
         set({
           alerts: [
@@ -61,6 +69,16 @@ export const useAlertStore = create<AlertState>()(
           ),
         }),
       clearTriggered: () => set({ alerts: get().alerts.filter((a) => !a.triggeredAt) }),
+      markSeen: (id) =>
+        set({
+          alerts: get().alerts.map((a) => (a.id === id && a.triggeredAt && !a.seenAt ? { ...a, seenAt: new Date().toISOString() } : a)),
+        }),
+      markAllSeen: () => {
+        const now = new Date().toISOString()
+        set({
+          alerts: get().alerts.map((a) => (a.triggeredAt && !a.seenAt ? { ...a, seenAt: now } : a)),
+        })
+      },
       check: (quotes) => {
         let changed = false
         const next = get().alerts.map((a) => {
@@ -83,6 +101,13 @@ export const useAlertStore = create<AlertState>()(
         if (changed) set({ alerts: next })
       },
     }),
-    { name: 'trader-alerts' },
+    {
+      name: 'trader-alerts',
+      partialize: (s) => ({ alerts: s.alerts }),
+    },
   ),
 )
+
+export function unreadAlertCount(alerts: PriceAlert[]) {
+  return alerts.filter((a) => a.triggeredAt && !a.seenAt).length
+}

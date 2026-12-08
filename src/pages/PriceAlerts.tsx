@@ -21,7 +21,7 @@ export function PriceAlertsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Price alerts" subtitle="Get notified when a stock hits your price. Alerts are checked every few seconds while TRADER is open." />
+      <PageHeader title="Price alerts" subtitle="Alerts are checked on every live tick while TRADER is open. Fired alerts also appear on the bell in the header." />
 
       {perm !== 'granted' && typeof Notification !== 'undefined' ? (
         <Notice
