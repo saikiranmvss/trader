@@ -217,22 +217,38 @@ function RiskReward() {
   const [entry, setEntry] = useState(0)
   const [stop, setStop] = useState(0)
   const [target, setTarget] = useState(0)
+  const [qty, setQty] = useState(100)
+  const [costs, setCosts] = useState(40)
   const risk = Math.abs(entry - stop)
   const reward = Math.abs(target - entry)
   const rr = risk ? reward / risk : 0
-  const breakEvenWin = rr ? 1 / (1 + rr) : 0
+  const plannedLoss = risk * qty + costs
+  const plannedProfit = reward * qty - costs
+  const netRr = plannedLoss > 0 ? plannedProfit / plannedLoss : 0
+  const breakEvenWin = netRr > 0 ? 1 / (1 + netRr) : rr ? 1 / (1 + rr) : 0
   return (
-    <Card title="Risk to reward" subtitle="And the win rate you need to break even">
-      <div className="grid grid-cols-3 gap-3">
+    <Card title="Risk to reward" subtitle="Including costs — prefer ≥ 1:2 net before real money">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Num label="Entry" value={entry} onChange={setEntry} />
         <Num label="Stop" value={stop} onChange={setStop} />
         <Num label="Target" value={target} onChange={setTarget} />
+        <Num label="Shares" value={qty} onChange={setQty} step="1" />
+        <Num label="Est. costs (₹)" value={costs} onChange={setCosts} step="1" />
       </div>
       <div className="mt-4 rounded-2xl px-4" style={{ background: 'var(--surface-2)' }}>
-        <ListRow label="Reward : risk">{rr ? `${rr.toFixed(2)} : 1` : '—'}</ListRow>
-        <ListRow label="Break-even win rate">{rr ? `${(breakEvenWin * 100).toFixed(0)}%` : '—'}</ListRow>
+        <ListRow label="Gross reward : risk">{rr ? `1 : ${rr.toFixed(2)}` : '—'}</ListRow>
+        <ListRow label="Net after costs">{netRr ? `1 : ${netRr.toFixed(2)}` : '—'}</ListRow>
+        <ListRow label="Planned net loss">{money(plannedLoss, 0)}</ListRow>
+        <ListRow label="Potential net profit">{money(plannedProfit, 0)}</ListRow>
+        <ListRow label="Break-even win rate">{netRr || rr ? `${(breakEvenWin * 100).toFixed(0)}%` : '—'}</ListRow>
         <ListRow label="Verdict">
-          {rr ? (rr >= 2 ? <span className="up">Favourable</span> : rr >= 1 ? 'Acceptable' : <span className="down">Poor</span>) : '—'}
+          {netRr || rr
+            ? (netRr || rr) >= 2
+              ? <span className="up">Favourable</span>
+              : (netRr || rr) >= 1
+                ? 'Acceptable'
+                : <span className="down">Poor</span>
+            : '—'}
         </ListRow>
       </div>
     </Card>

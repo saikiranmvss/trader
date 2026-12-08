@@ -48,7 +48,7 @@ function isOpenOrder(o: any) {
 
 export function Trade() {
   const { selectedSymbol, setSelectedSymbol, risk, setRisk, tradeMode, setTradeMode } = useAppStore()
-  const { orders, positions, rms, refreshAll, connected } = useLiveStore()
+  const { orders, positions, rms, refreshAll, connected, quoteMap: liveQuotes } = useLiveStore()
   const paperFills = usePaperStore((s) => s.fills)
   const paperOrders = usePaperStore((s) => s.orders)
   const placePaper = usePaperStore((s) => s.place)
@@ -112,11 +112,25 @@ export function Trade() {
   const sizedQty = perShareRisk ? Math.max(1, Math.floor(perTradeLimit / perShareRisk)) : 0
   const nudge = (pct: number) => setPrice((p) => Number((p * (1 + pct / 100)).toFixed(2)))
 
+  const dayPnl = useMemo(() => {
+    if (isPaper) {
+      return paperPos.reduce((s, p) => {
+        const px = liveQuotes[p.symbol]?.ltp || p.avgPrice
+        return s + (px - p.avgPrice) * p.netQty
+      }, paperRealized)
+    }
+    return positions.reduce((s: number, p: any) => s + toNum(p.pnl ?? p.unrealised ?? p.unrealized), 0)
+  }, [isPaper, paperPos, liveQuotes, positions, paperRealized])
+
   const issues = useMemo(() => {
     const list: string[] = []
     if (!connected && !isPaper) list.push('Connect Angel One to place live orders.')
     if (isPaper && isMarket && !ltp) list.push('A live price is needed for a market order. Use a limit order or connect Angel One.')
     if (risk.killSwitch) list.push('New orders are paused. Turn off “Pause new orders” to continue.')
+    if (dayPnl <= -Math.abs(risk.maxDailyLoss))
+      list.push(
+        `Daily loss limit hit (${money(dayPnl, 0)} vs cap −${money(risk.maxDailyLoss, 0)}). New risk is blocked — protect capital.`,
+      )
     if (qty < 1 || !Number.isInteger(qty)) list.push('Quantity must be a whole number of at least 1.')
     if (!isMarket && price <= 0) list.push('Enter a limit price.')
     if (risk.strictStopLoss && !sl) list.push('A stop-loss is required by your risk settings.')
@@ -126,8 +140,26 @@ export function Trade() {
       list.push(`This trade risks ${money(riskAmt, 0)}, above your per-trade limit of ${money(perTradeLimit, 0)}.`)
     if (openPositions >= risk.maxPositions)
       list.push(`You already have ${openPositions} open positions, which is your limit.`)
+    if (rr > 0 && rr < 1)
+      list.push('Risk-to-reward is under 1:1 after your levels — prefer ≥ 1:2 for real money.')
     return list
-  }, [connected, isPaper, ltp, risk, qty, isMarket, price, sl, entry, side, riskAmt, perTradeLimit, openPositions])
+  }, [
+    connected,
+    isPaper,
+    ltp,
+    risk,
+    dayPnl,
+    qty,
+    isMarket,
+    price,
+    sl,
+    entry,
+    side,
+    riskAmt,
+    perTradeLimit,
+    openPositions,
+    rr,
+  ])
 
   const applyPlan = (p: TradePlan) => {
     setSide(p.side)

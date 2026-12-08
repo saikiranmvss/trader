@@ -21,6 +21,7 @@ These docs are written for beginners. You do not need to know coding.
 | [09 — Strengths & limits](./09-strengths-and-limits.md) | What works well, what to be careful about |
 | [10 — Glossary](./10-glossary.md) | Short meanings of common words (LTP, VWAP, GTT…) |
 | [11 — Accounts & admin](./11-accounts-and-admin.md) | Signup, password reset, admin console, seeded admin |
+| [12 — Real-money playbook](./12-real-money-playbook.md) | 14-layer framework coverage + how to use Playbook |
 
 ---
 

@@ -14,6 +14,7 @@ import {
   Home,
   Layers,
   List,
+  ClipboardCheck,
   Newspaper,
   PieChart,
   Settings,
@@ -67,6 +68,7 @@ export const navGroups: NavGroup[] = [
   {
     label: 'Research',
     items: [
+      { to: '/playbook', label: 'Playbook', icon: ClipboardCheck },
       { to: '/news', label: 'News', icon: Newspaper },
       { to: '/forecast', label: 'Forecasts', icon: CalendarClock },
       { to: '/intelligence', label: 'Insights', icon: Sparkles },

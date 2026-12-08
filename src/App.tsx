@@ -26,6 +26,7 @@ import { ScannersPage } from '@/pages/Scanners'
 import { Auth } from '@/pages/Auth'
 import { AccountPage } from '@/pages/Account'
 import { AdminPage } from '@/pages/Admin'
+import { PlaybookPage } from '@/pages/Playbook'
 
 export default function App() {
   return (
@@ -35,6 +36,7 @@ export default function App() {
           <Route path="/auth" element={<Auth />} />
           <Route path="/account" element={<AccountPage />} />
           <Route path="/admin" element={<AdminPage />} />
+          <Route path="/playbook" element={<PlaybookPage />} />
           <Route path="/" element={<Home />} />
           <Route path="/markets" element={<Markets />} />
           <Route path="/stocks" element={<StocksPage />} />

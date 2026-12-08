@@ -38,10 +38,11 @@ Honest summary of what TRADER is good at — and what it is not.
 
 1. Reconnect Angel (if trading Live).  
 2. Open **Status** — stream healthy?  
-3. Skim **Overview** + **News**.  
-4. Use **Scanners / Movers** for what is moving **now**.  
-5. Optionally check **Forecasts** for next-session tilt (with scepticism).  
-6. Watchlist + alerts for your shortlist.  
-7. Size with risk % → **Paper** first or **Live** only when ready.  
-8. Journal the trade.  
-9. Backup weekly from Settings.
+3. Open **Playbook** — market regime first; skip trading if hostile.  
+4. Skim **Overview** + **News**.  
+5. Use **Scanners / Movers** for what is moving **now**.  
+6. Score the name on Playbook (intraday or swing) + complete the **18-point checklist**.  
+7. Prefer net R:R ≥ 1:2 after costs; respect daily loss / kill switch.  
+8. **Paper** first; **Live** only when ready.  
+9. Journal the trade; review **Analytics**.  
+10. Backup weekly from Settings.

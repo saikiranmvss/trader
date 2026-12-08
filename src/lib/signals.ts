@@ -110,7 +110,45 @@ function atr(c: Candle[], n = 14) {
   return sma(tr, n)
 }
 
-export type TechView = Signal & { rsi: number; sma20: number; sma50: number; atr: number; volRatio: number }
+function ema(values: number[], n: number) {
+  if (values.length < n) return NaN
+  const k = 2 / (n + 1)
+  let e = sma(values.slice(0, n), n)
+  for (let i = n; i < values.length; i++) e = values[i] * k + e * (1 - k)
+  return e
+}
+
+function macdHist(closes: number[]) {
+  if (closes.length < 35) return NaN
+  const macdLine: number[] = []
+  for (let i = 0; i < closes.length; i++) {
+    const slice = closes.slice(0, i + 1)
+    if (slice.length < 26) {
+      macdLine.push(NaN)
+      continue
+    }
+    const e12 = ema(slice, 12)
+    const e26 = ema(slice, 26)
+    macdLine.push(e12 - e26)
+  }
+  const start = macdLine.findIndex((v) => Number.isFinite(v))
+  if (start < 0) return NaN
+  const series = macdLine.slice(start) as number[]
+  const signal = ema(series, 9)
+  const last = series[series.length - 1]
+  return Number.isFinite(last) && Number.isFinite(signal) ? last - signal : NaN
+}
+
+export type TechView = Signal & {
+  rsi: number
+  sma20: number
+  sma50: number
+  ema9: number
+  ema20: number
+  atr: number
+  volRatio: number
+  macdHist: number
+}
 
 /** Swing read from daily candles: trend, momentum and volume. */
 export function techSignal(candles: Candle[], ltp?: number): TechView | null {
@@ -120,8 +158,11 @@ export function techSignal(candles: Candle[], ltp?: number): TechView | null {
   const last = closes[closes.length - 1]
   const s20 = sma(closes, 20)
   const s50 = sma(closes, 50)
+  const e9 = ema(closes, 9)
+  const e20 = ema(closes, 20)
   const r = rsi(closes)
   const a = atr(candles)
+  const mh = macdHist(closes)
   const vols = candles.map((c) => c.volume)
   const volRatio = vols[vols.length - 1] / (sma(vols.slice(0, -1), 20) || 1)
   const reasons: Reason[] = []
@@ -137,6 +178,16 @@ export function techSignal(candles: Candle[], ltp?: number): TechView | null {
     if (prev20 >= prev50 && s20 < s50) reasons.push({ text: '20-day average just crossed below the 50-day (death cross)', weight: -12 })
   } else if (Number.isFinite(s20)) {
     reasons.push({ text: last > s20 ? 'Above its 20-day average' : 'Below its 20-day average', weight: last > s20 ? 10 : -10 })
+  }
+
+  if (Number.isFinite(e9) && Number.isFinite(e20)) {
+    if (last > e9 && e9 > e20) reasons.push({ text: 'Short-term EMAs stacked bullish (9 > 20)', weight: 8 })
+    else if (last < e9 && e9 < e20) reasons.push({ text: 'Short-term EMAs stacked bearish (9 < 20)', weight: -8 })
+  }
+
+  if (Number.isFinite(mh)) {
+    if (mh > 0) reasons.push({ text: 'MACD histogram positive (momentum up)', weight: 8 })
+    else if (mh < 0) reasons.push({ text: 'MACD histogram negative (momentum down)', weight: -8 })
   }
 
   if (Number.isFinite(r)) {
@@ -156,7 +207,18 @@ export function techSignal(candles: Candle[], ltp?: number): TechView | null {
   if (last > hi20) reasons.push({ text: 'Broke above its 20-day high', weight: 12 })
   if (last < lo20) reasons.push({ text: 'Broke below its 20-day low', weight: -12 })
 
-  return { ...finish(reasons), rsi: r, sma20: s20, sma50: s50, atr: a, volRatio }
+  // Rough long-term structure vs 200 DMA when enough history exists
+  if (closes.length >= 200) {
+    const s200 = sma(closes, 200)
+    if (Number.isFinite(s200)) {
+      reasons.push({
+        text: last > s200 ? 'Above 200-DMA (long-term uptrend bias)' : 'Below 200-DMA (long-term downtrend bias)',
+        weight: last > s200 ? 10 : -10,
+      })
+    }
+  }
+
+  return { ...finish(reasons), rsi: r, sma20: s20, sma50: s50, ema9: e9, ema20: e20, atr: a, volRatio, macdHist: mh }
 }
 
 export function combine(...signals: (Signal | null | undefined)[]): Signal {

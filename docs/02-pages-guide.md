@@ -90,6 +90,9 @@ Simple performance views built from your journal / paper history.
 
 ## Research
 
+### Playbook (`/playbook`)
+Multi-layer decision desk for real money: market regime, multi-factor score (intraday / swing), named setups, fundamentals & valuation, risk–reward sizing, and the **18-point pre-trade checklist**.
+
 ### News (`/news`)
 Headlines from many Indian and global business feeds. Same story on many sites is **merged** (shows multiple sources).  
 Each story gets impact labels (Positive / Negative / Mixed / Noise), related stocks, and trade ideas when possible.
