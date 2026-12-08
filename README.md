@@ -4,6 +4,10 @@ Roboto UI · Angel One SmartAPI · free RSS news · Supabase · Cloudflare Pages
 
 **https://trader.cloudteor.com**
 
+## Documentation (beginner guides)
+
+Plain-English guides for every page and feature: **[docs/README.md](./docs/README.md)**
+
 ## Daily commands
 
 ```bash
