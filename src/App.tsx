@@ -23,12 +23,14 @@ import { AnalyticsPage } from '@/pages/Analytics'
 import { ToolsPage } from '@/pages/Tools'
 import { ForecastPage } from '@/pages/Forecast'
 import { ScannersPage } from '@/pages/Scanners'
+import { Auth } from '@/pages/Auth'
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
         <Route element={<AppShell />}>
+          <Route path="/auth" element={<Auth />} />
           <Route path="/" element={<Home />} />
           <Route path="/markets" element={<Markets />} />
           <Route path="/stocks" element={<StocksPage />} />

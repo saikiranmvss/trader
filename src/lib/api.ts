@@ -141,8 +141,15 @@ export async function apiEstimateCharges(jwt: string, orders: Record<string, str
   return apiAngel(jwt, '/rest/secure/angelbroking/brokerage/v1/estimateCharges', { orders }, 'POST')
 }
 
-export async function apiRefreshSession(jwt: string, refreshToken: string) {
-  return apiAngel(jwt, '/rest/auth/angelbroking/jwt/v1/generateTokens', { refreshToken }, 'POST')
+/** Same-day token renew. Uses refreshToken only (no PIN/TOTP). Kept client-side — never synced to Supabase. */
+export async function apiRefreshSession(_jwt: string, refreshToken: string) {
+  return parse(
+    await fetch('/api/angel/refresh', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken, apiKey: getAngelApiKey() }),
+    }),
+  )
 }
 
 /** Angel accepts at most 50 tokens per quote request. */

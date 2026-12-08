@@ -28,12 +28,25 @@ create table if not exists public.risk_limits (
   updated_at timestamptz not null default now()
 );
 
+-- Non-secret Angel link only (client code + flags). NEVER store jwt/refresh/feed tokens, PIN, or TOTP here.
 create table if not exists public.broker_sessions (
   user_id uuid primary key references auth.users on delete cascade,
   broker text not null default 'angelone',
   client_code text,
   session_meta jsonb not null default '{}'::jsonb,
   expires_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+-- App workspace blob synced across devices (watchlists, alerts, journal, paper, onboarded).
+create table if not exists public.user_data (
+  user_id uuid primary key references auth.users on delete cascade,
+  onboarded boolean not null default false,
+  watchlists jsonb not null default '[]'::jsonb,
+  active_watchlist_id text,
+  alerts jsonb not null default '[]'::jsonb,
+  journal jsonb not null default '[]'::jsonb,
+  paper jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now()
 );
 
@@ -169,6 +182,7 @@ alter table public.profiles enable row level security;
 alter table public.user_settings enable row level security;
 alter table public.risk_limits enable row level security;
 alter table public.broker_sessions enable row level security;
+alter table public.user_data enable row level security;
 alter table public.watchlists enable row level security;
 alter table public.watchlist_symbols enable row level security;
 alter table public.alerts enable row level security;
@@ -184,6 +198,7 @@ drop policy if exists "profiles_own" on public.profiles;
 drop policy if exists "settings_own" on public.user_settings;
 drop policy if exists "risk_own" on public.risk_limits;
 drop policy if exists "broker_own" on public.broker_sessions;
+drop policy if exists "user_data_own" on public.user_data;
 drop policy if exists "watchlists_own" on public.watchlists;
 drop policy if exists "alerts_own" on public.alerts;
 drop policy if exists "automation_own" on public.automation_rules;
@@ -202,6 +217,7 @@ create policy "profiles_own" on public.profiles for all using (auth.uid() = id) 
 create policy "settings_own" on public.user_settings for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "risk_own" on public.risk_limits for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "broker_own" on public.broker_sessions for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "user_data_own" on public.user_data for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "watchlists_own" on public.watchlists for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "alerts_own" on public.alerts for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "automation_own" on public.automation_rules for all using (auth.uid() = user_id) with check (auth.uid() = user_id);

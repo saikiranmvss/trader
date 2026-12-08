@@ -16,28 +16,32 @@ Website: **https://trader.cloudteor.com**
 
 ---
 
-## First time setup (about 1 minute)
+## First time setup (about 2 minutes)
 
-1. Open the site. You land on **Get started** (onboarding).
-2. Enter your Angel One **Client ID**, **PIN**, and **6-digit authenticator code** (TOTP).
-3. Set simple **risk limits** (daily loss limit, risk per trade %, max open positions, require stop-loss).
-4. Choose **Paper** or **Live** order mode (keep Paper while learning).
-5. Choose **Light** or **Dark** appearance.
-6. Click **Continue to TRADER**.
+1. Open the site. Create a **TRADER account** (email + password) or log in.  
+   This syncs watchlists, alerts, journal, paper trades and settings across devices.
+2. You land on **Get started** (Angel onboarding).
+3. Enter your Angel One **Client ID**, **PIN**, and **6-digit authenticator code** (TOTP).
+4. Set simple **risk limits** (daily loss limit, risk per trade %, max open positions, require stop-loss).
+5. Choose **Paper** or **Live** order mode (keep Paper while learning).
+6. Choose **Light** or **Dark** appearance.
+7. Click **Continue to TRADER**.
 
-Your PIN and TOTP are sent only to Angel One for login. They are not stored in TRADER’s database as a password file.
+Your Angel PIN and TOTP are sent only to Angel One. Broker tokens stay on **this device only** — they are never uploaded to Supabase.
 
 ---
 
-## Every morning: reconnect
+## Every morning: reconnect Angel One
 
-Angel One sessions **expire daily**.
+Angel One sessions **expire daily** (broker rule). Your TRADER email login does **not** remove that.
 
-- Go to **Settings** → Connect, or open **Get started / Reconnect**.  
-- Sign in again with PIN + authenticator.  
+- During the **same day**, the app renews the Angel token automatically on this device (no extra TOTP).  
+- After midnight / expiry: **Settings → Connect** or **Get started / Reconnect** with PIN + authenticator.  
 - Header should show **Angel One** (green), not “Not connected”.
 
-Without reconnect you can still see many **live prices** (from the public market feed). You will **not** see your real portfolio, funds, or be able to place live broker orders.
+Without Angel reconnect you can still see many **live prices** (public feed) and use Paper. You will **not** see real portfolio, funds, or place live broker orders.
+
+Log in with the same TRADER email on another device to pull your synced desk — then connect Angel One once on that device for the day.
 
 ---
 

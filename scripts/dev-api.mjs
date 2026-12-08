@@ -1,6 +1,6 @@
 /**
  * Local stand-in for Cloudflare Pages Functions during `vite` dev.
- * Mirrors /api/angel/login, /api/angel/proxy, /api/news
+ * Mirrors /api/angel/login, /api/angel/refresh, /api/angel/proxy, /api/news
  */
 import http from 'node:http'
 import fs from 'node:fs'
@@ -120,6 +120,16 @@ const server = http.createServer(async (req, res) => {
       const out = await angel('/rest/auth/angelbroking/user/v1/loginByPassword', {
         apiKey,
         body: { clientcode: body.clientCode, password: body.password, totp: body.totp },
+      })
+      return send(res, 200, out.data)
+    }
+    if (url.pathname === '/api/angel/refresh' && req.method === 'POST') {
+      const body = await readBody(req)
+      const apiKey = body.apiKey || env.VITE_ANGEL_API_KEY || env.ANGEL_API_KEY
+      if (!body.refreshToken) return send(res, 400, { status: false, message: 'refreshToken required' })
+      const out = await angel('/rest/auth/angelbroking/jwt/v1/generateTokens', {
+        apiKey,
+        body: { refreshToken: body.refreshToken },
       })
       return send(res, 200, out.data)
     }

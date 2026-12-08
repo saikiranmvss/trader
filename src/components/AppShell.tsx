@@ -1,14 +1,19 @@
 import { Outlet, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { loadInstruments } from '@/lib/instruments'
 import { Toaster } from './market'
 import { TickerTape } from './live'
 import { useAppStore } from '@/store/appStore'
-import { useLiveStore } from '@/store/liveStore'
-import { loadSettingsFromSupabase } from '@/lib/supabaseSync'
+import { useAuthStore } from '@/store/authStore'
+import { useLiveStore, ensureAngelSessionFresh, markAngelConnected } from '@/store/liveStore'
+import {
+  hydrateFromCloud,
+  startWorkspaceAutoSync,
+  stopWorkspaceAutoSync,
+} from '@/lib/supabaseSync'
+import { supabaseConfigured } from '@/lib/supabase'
 import { readAngelSession } from '@/lib/angel'
 import { scheduleSync, startFeed } from '@/lib/stream/feed'
-import { markAngelConnected } from '@/store/liveStore'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
 import { CommandPalette } from './CommandPalette'
@@ -16,27 +21,58 @@ import { MobileNav } from './MobileNav'
 import { MobileDrawer } from './MobileDrawer'
 
 export function AppShell() {
-  const { theme, onboarded, setTheme, setDensity, setTradeMode, setRisk } = useAppStore()
+  const { theme, onboarded } = useAppStore()
+  const { ready, user, init } = useAuthStore()
   const refreshAll = useLiveStore((s) => s.refreshAll)
   const location = useLocation()
   const navigate = useNavigate()
+  const [cloudReady, setCloudReady] = useState(!supabaseConfigured)
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark')
   }, [theme])
+
+  useEffect(() => init(), [init])
+
+  useEffect(() => {
+    if (!supabaseConfigured || !user) {
+      stopWorkspaceAutoSync()
+      setCloudReady(!supabaseConfigured)
+      return
+    }
+    let cancelled = false
+    setCloudReady(false)
+    hydrateFromCloud().finally(() => {
+      if (cancelled) return
+      startWorkspaceAutoSync()
+      setCloudReady(true)
+    })
+    return () => {
+      cancelled = true
+      stopWorkspaceAutoSync()
+    }
+  }, [user?.id])
 
   useEffect(() => {
     loadInstruments().then(() => {
       useLiveStore.getState().reanalyzeNews()
       scheduleSync(0)
     })
-    const session = readAngelSession()
-    markAngelConnected(Boolean(session?.jwtToken))
-    refreshAll()
-    startFeed()
+    markAngelConnected(Boolean(readAngelSession()?.jwtToken))
+    void ensureAngelSessionFresh().then(() => {
+      refreshAll()
+      startFeed()
+    })
     const visible = () => document.visibilityState === 'visible'
     const hasSession = () => Boolean(readAngelSession()?.jwtToken)
-    // Angel has no browser-accessible order stream, so the order book syncs quickly while orders are working.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void ensureAngelSessionFresh()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    // Same-day renew every 45 minutes while the tab is open.
+    const refreshTimer = setInterval(() => {
+      if (visible() && hasSession()) void ensureAngelSessionFresh()
+    }, 45 * 60 * 1000)
     const portfolioTimer = setInterval(() => {
       if (!visible() || !hasSession()) return
       const { orders, portfolioAt } = useLiveStore.getState()
@@ -47,6 +83,8 @@ export function AppShell() {
       if (visible()) void useLiveStore.getState().refreshNews()
     }, 60000)
     return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      clearInterval(refreshTimer)
       clearInterval(portfolioTimer)
       clearInterval(newsTimer)
     }
@@ -70,36 +108,43 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [navigate])
 
-  useEffect(() => {
-    loadSettingsFromSupabase().then((remote) => {
-      if (!remote) return
-      if (remote.settings?.theme === 'light' || remote.settings?.theme === 'dark') {
-        setTheme(remote.settings.theme)
-      }
-      if (
-        remote.settings?.density === 'beginner' ||
-        remote.settings?.density === 'pro' ||
-        remote.settings?.density === 'pit'
-      ) {
-        setDensity(remote.settings.density)
-      }
-      if (remote.settings?.trade_mode === 'paper' || remote.settings?.trade_mode === 'live') {
-        setTradeMode(remote.settings.trade_mode)
-      }
-      if (remote.risk) {
-        setRisk({
-          maxDailyLoss: Number(remote.risk.max_daily_loss),
-          maxRiskPct: Number(remote.risk.max_risk_pct),
-          maxPositions: Number(remote.risk.max_positions),
-          strictStopLoss: Boolean(remote.risk.strict_stop_loss),
-          killSwitch: Boolean(remote.risk.kill_switch),
-        })
-      }
-    })
-  }, [setTheme, setDensity, setTradeMode, setRisk])
+  const onAuth = location.pathname === '/auth'
 
-  if (!onboarded && location.pathname !== '/onboarding') {
+  if (supabaseConfigured && !ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center" style={{ color: 'var(--text-muted)' }}>
+        Loading…
+      </div>
+    )
+  }
+
+  if (supabaseConfigured && !user && !onAuth) {
+    return <Navigate to="/auth" replace />
+  }
+
+  if (supabaseConfigured && user && onAuth) {
+    return <Navigate to={onboarded ? '/' : '/onboarding'} replace />
+  }
+
+  if (supabaseConfigured && user && !cloudReady && !onAuth) {
+    return (
+      <div className="flex min-h-screen items-center justify-center" style={{ color: 'var(--text-muted)' }}>
+        Syncing your account…
+      </div>
+    )
+  }
+
+  if (!onboarded && location.pathname !== '/onboarding' && !onAuth) {
     return <Navigate to="/onboarding" replace />
+  }
+
+  if (onAuth) {
+    return (
+      <div className="app-shell min-h-screen px-4">
+        <Outlet />
+        <Toaster />
+      </div>
+    )
   }
 
   return (
@@ -113,7 +158,6 @@ export function AppShell() {
             <Outlet />
           </div>
         </main>
-
       </div>
       <MobileNav />
       <MobileDrawer />
@@ -122,5 +166,3 @@ export function AppShell() {
     </div>
   )
 }
-
-

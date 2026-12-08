@@ -223,12 +223,38 @@ async function tryRefreshSession(): Promise<boolean> {
     const res = await apiRefreshSession(s.jwtToken, s.refreshToken)
     const d = (res.data as any)?.data
     if (!d?.jwtToken) return false
-    saveAngelSession({ ...s, jwtToken: d.jwtToken, refreshToken: d.refreshToken || s.refreshToken, feedToken: d.feedToken || s.feedToken })
+    saveAngelSession({
+      ...s,
+      jwtToken: d.jwtToken,
+      refreshToken: d.refreshToken || s.refreshToken,
+      feedToken: d.feedToken || s.feedToken,
+      connectedAt: new Date().toISOString(),
+    })
+    markAngelConnected(true)
     return true
   })().finally(() => {
     setTimeout(() => (refreshing = null), 30000)
   })
   return refreshing
+}
+
+/** Proactive same-day renew (device-local tokens only). Call on app start / visibility. */
+export async function ensureAngelSessionFresh(): Promise<boolean> {
+  const s = readAngelSession()
+  if (!s?.jwtToken) {
+    markAngelConnected(false)
+    return false
+  }
+  if (!s.refreshToken) {
+    markAngelConnected(true)
+    return true
+  }
+  const ok = await tryRefreshSession()
+  if (ok) return true
+  // Refresh failed (often after midnight). Keep tokens until a real API call proves expiry —
+  // do not wipe on a soft failure so a brief network blip doesn't force TOTP again.
+  markAngelConnected(Boolean(readAngelSession()?.jwtToken))
+  return Boolean(readAngelSession()?.jwtToken)
 }
 
 function isSessionError(msg: string) {

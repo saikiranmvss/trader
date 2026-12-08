@@ -16,8 +16,9 @@
 
 Remember: sessions expire **every day**. Reconnect in the morning.
 
-### Cloud sync (optional)
-If Supabase is configured for your deployment, you can sync some preferences across devices. Local backup is still wise.
+### TRADER account + cloud sync
+Create account / log in with email. Syncs watchlists, alerts, journal, paper, theme and risk across devices.  
+**Does not** sync Angel JWT, refresh token, PIN or TOTP. Use **Sync now** to force a push. Local file backup is still available.
 
 ### Backup & restore
 Download a JSON backup of watchlists, paper state, journal, alerts, etc.  

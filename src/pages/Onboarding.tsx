@@ -5,7 +5,7 @@ import { Button, Card, Chip, Field, Notice, Segmented, Switch } from '@/componen
 import { getAngelApiKey, readAngelSession, saveAngelSession } from '@/lib/angel'
 import { restartFeed } from '@/lib/stream/feed'
 import { apiLoginAngel, apiProfile } from '@/lib/api'
-import { syncSettingsToSupabase } from '@/lib/supabaseSync'
+import { syncWorkspaceToSupabase } from '@/lib/supabaseSync'
 import { markAngelConnected, useLiveStore } from '@/store/liveStore'
 import { useAppStore } from '@/store/appStore'
 
@@ -78,16 +78,9 @@ export function Onboarding() {
 
   async function finish() {
     setBusy(true)
-    await syncSettingsToSupabase({
-      theme,
-      density,
-      tradeMode,
-      risk,
-      angelConnected: true,
-      clientCode,
-    })
-    setBusy(false)
     setOnboarded(true)
+    await syncWorkspaceToSupabase()
+    setBusy(false)
     navigate('/')
   }
 

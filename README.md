@@ -24,7 +24,14 @@ npm run migrate
 npm run deploy
 ```
 
-## Onboarding (required for live data)
+## Accounts
+
+1. Create / log in with email (Supabase Auth) — syncs watchlists, alerts, journal, paper, settings
+2. Connect Angel One (PIN + TOTP) on each device for the trading day — tokens stay device-local
+3. Run `supabase/migrations/001_user_data.sql` in the Supabase SQL editor if upgrading an existing project
+4. Enable **Email** provider in Supabase Auth (confirm email optional)
+
+## Onboarding (required for live broker data)
 
 1. API key (SmartAPI app)
 2. Client code

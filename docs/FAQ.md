@@ -1,5 +1,14 @@
 # FAQ
 
+### Why create a TRADER account?
+So watchlists, alerts, journal, paper trades and settings follow you on phone and laptop. It is separate from Angel One.
+
+### Does the TRADER account stop daily Angel reconnect?
+No. Angel still expires about once per day. Same day, this device can refresh the token without TOTP. After expiry you reconnect Angel again.
+
+### Are Angel tokens stored in Supabase?
+No. Only non-secret link info (like client code flag). Broker tokens stay in this browser.
+
 ### Do I need Angel One to use TRADER?
 No for watching prices, news, scanners, forecasts, and Paper practice.  
 Yes for real portfolio, funds, holdings, live orders, and GTT.

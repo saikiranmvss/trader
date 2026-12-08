@@ -3,12 +3,13 @@ import { useNavigate } from 'react-router-dom'
 import { confirmModeSwitch } from '@/components/Header'
 import { Button, Card, Chip, Field, ListRow, PageHeader, Segmented, Switch } from '@/components/ui'
 import { useAppStore } from '@/store/appStore'
+import { useAuthStore } from '@/store/authStore'
 import { useLiveStore } from '@/store/liveStore'
 import { supabaseConfigured } from '@/lib/supabase'
 import { clearAngelSession, readAngelSession } from '@/lib/angel'
 import { restartFeed } from '@/lib/stream/feed'
 import { markAngelConnected } from '@/store/liveStore'
-import { pingSupabase, syncSettingsToSupabase } from '@/lib/supabaseSync'
+import { pingSupabase, syncWorkspaceToSupabase, stopWorkspaceAutoSync } from '@/lib/supabaseSync'
 import { downloadFile } from '@/lib/hooks'
 import { useAlertStore } from '@/store/alertStore'
 import { useJournalStore } from '@/store/journalStore'
@@ -40,8 +41,8 @@ function Toggle({
 
 export function Settings() {
   const navigate = useNavigate()
-  const { theme, setTheme, density, tradeMode, setTradeMode, risk, setRisk, setOnboarded, angelConnected } =
-    useAppStore()
+  const { theme, setTheme, tradeMode, setTradeMode, risk, setRisk, setOnboarded } = useAppStore()
+  const { user, signOut: signOutTrader } = useAuthStore()
   const connected = useLiveStore((s) => s.connected)
   const session = readAngelSession()
   const [cloud, setCloud] = useState<'checking' | 'ok' | 'error' | 'off'>(supabaseConfigured ? 'checking' : 'off')
@@ -51,13 +52,27 @@ export function Settings() {
   useEffect(() => {
     if (!supabaseConfigured) return
     pingSupabase().then((r) => setCloud(r.ok ? 'ok' : 'error'))
-  }, [])
+  }, [user?.id])
 
   async function syncNow() {
     setSyncing(true)
-    const res = await syncSettingsToSupabase({ theme, density, tradeMode, risk, angelConnected })
+    const res = await syncWorkspaceToSupabase()
     setSyncing(false)
-    setSyncMsg(res.ok ? 'Settings saved to the cloud.' : 'Couldn’t sync. Enable anonymous sign-ins in Supabase.')
+    setSyncMsg(
+      res.ok
+        ? 'Watchlists, alerts, journal, paper trades and settings saved to your account.'
+        : res.reason === 'no_session'
+          ? 'Log in to your TRADER account first.'
+          : `Couldn’t sync${res.reason ? `: ${res.reason}` : ''}.`,
+    )
+  }
+
+  async function signOutAccount() {
+    if (!window.confirm('Log out of your TRADER account on this device? Angel One on this device stays until you disconnect it.'))
+      return
+    stopWorkspaceAutoSync()
+    await signOutTrader()
+    navigate('/auth')
   }
 
   function signOut() {
@@ -110,6 +125,35 @@ export function Settings() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <PageHeader title="Settings" />
+
+      <Card
+        title="TRADER account"
+        subtitle="Create/login once — watchlists, alerts, journal, paper and settings sync across devices. Angel tokens are never uploaded."
+        bodyClassName="!py-1"
+      >
+        <ListRow
+          label={user?.email || (supabaseConfigured ? 'Not logged in' : 'Cloud not configured')}
+          description={
+            user
+              ? 'Signed in. Changes sync to this account automatically.'
+              : supabaseConfigured
+                ? 'Log in so another phone or laptop can load the same desk.'
+                : 'Add Supabase URL and anon key to enable accounts.'
+          }
+        >
+          <div className="flex gap-2">
+            {user ? (
+              <Button size="sm" variant="danger" onClick={signOutAccount}>
+                Log out
+              </Button>
+            ) : (
+              <Button size="sm" variant="primary" onClick={() => navigate('/auth')}>
+                Log in
+              </Button>
+            )}
+          </div>
+        </ListRow>
+      </Card>
 
       <Card title="Angel One account" bodyClassName="!py-1">
         <ListRow
@@ -222,14 +266,14 @@ export function Settings() {
         </div>
       </Card>
 
-      <Card title="Cloud sync" subtitle="Keep your settings in sync across devices.">
+      <Card title="Cloud sync" subtitle="Pushes app data to your TRADER account. Never includes Angel PIN, TOTP or broker tokens.">
         <ListRow label="Status">
           <Chip tone={cloud === 'ok' ? 'ok' : cloud === 'error' ? 'warn' : 'default'}>
-            {cloud === 'ok' ? 'Available' : cloud === 'error' ? 'Needs setup' : cloud === 'checking' ? 'Checking…' : 'Not set up'}
+            {cloud === 'ok' ? 'Connected' : cloud === 'error' ? 'Needs setup' : cloud === 'checking' ? 'Checking…' : 'Not set up'}
           </Chip>
         </ListRow>
         <div className="flex flex-wrap items-center gap-3 pt-2">
-          <Button size="sm" variant="primary" disabled={!supabaseConfigured || syncing} onClick={syncNow}>
+          <Button size="sm" variant="primary" disabled={!supabaseConfigured || !user || syncing} onClick={syncNow}>
             {syncing ? 'Syncing…' : 'Sync now'}
           </Button>
           {syncMsg ? (
@@ -240,7 +284,7 @@ export function Settings() {
         </div>
       </Card>
 
-      <Card title="Backup" subtitle="Watchlists, alerts, journal and paper trades are stored on this device.">
+      <Card title="Backup" subtitle="Optional file backup on top of cloud sync.">
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="primary" onClick={backup}>
             Download backup
