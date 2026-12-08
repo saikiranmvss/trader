@@ -55,11 +55,14 @@ curl -X POST https://trader.cloudteor.com/api/admin/bootstrap \
   -d "{\"secret\":\"YOUR_BOOTSTRAP_SECRET\"}"
 ```
 
-4. Pages secrets:
+4. Pages secrets (then `npm run deploy`):
 
 ```bash
 npx wrangler pages secret put SUPABASE_SERVICE_ROLE_KEY --project-name=trader
-npx wrangler pages secret put SUPABASE_URL --project-name=trader
+npx wrangler pages secret put TRADER_SUPABASE_URL --project-name=trader
+# value = https://YOUR_REF.supabase.co  (Project URL, not an API key)
 npx wrangler pages secret put BOOTSTRAP_SECRET --project-name=trader
 npx wrangler pages secret put ADMIN_EMAIL --project-name=trader
 ```
+
+Note: use `TRADER_SUPABASE_URL` (not only `SUPABASE_URL`) — Pages was not reliably exposing `SUPABASE_URL` to Functions.
