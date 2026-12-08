@@ -80,13 +80,18 @@ export function Header() {
           {tradeMode === 'paper' ? 'Paper' : 'Live'}
         </button>
 
-        <Chip tone={connected ? 'ok' : 'default'} className="hidden sm:inline-flex">
-          <span
-            className="h-1.5 w-1.5 rounded-full"
-            style={{ background: connected ? 'var(--buy)' : 'var(--text-soft)' }}
-          />
-          {connected ? 'Angel One' : 'Not connected'}
-        </Chip>
+        <span
+          className="hidden sm:inline-flex"
+          title={connected ? 'Angel One session is active on this device' : 'Sign in under Connect / onboarding to load your portfolio'}
+        >
+          <Chip tone={connected ? 'ok' : 'default'}>
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ background: connected ? 'var(--buy)' : 'var(--text-soft)' }}
+            />
+            {connected ? 'Angel One' : 'Not connected'}
+          </Chip>
+        </span>
 
         <Button
           variant="ghost"

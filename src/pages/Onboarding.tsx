@@ -6,22 +6,26 @@ import { getAngelApiKey, readAngelSession, saveAngelSession } from '@/lib/angel'
 import { restartFeed } from '@/lib/stream/feed'
 import { apiLoginAngel, apiProfile } from '@/lib/api'
 import { syncSettingsToSupabase } from '@/lib/supabaseSync'
-import { useLiveStore } from '@/store/liveStore'
+import { markAngelConnected, useLiveStore } from '@/store/liveStore'
 import { useAppStore } from '@/store/appStore'
 
 export function Onboarding() {
   const navigate = useNavigate()
   const refreshAll = useLiveStore((s) => s.refreshAll)
-  const { density, tradeMode, setTradeMode, risk, setRisk, setAngelConnected, setOnboarded, onboarded, theme, setTheme } =
-    useAppStore()
+  const { density, tradeMode, setTradeMode, risk, setRisk, setOnboarded, onboarded, theme, setTheme } = useAppStore()
 
   const existing = readAngelSession()
+  const liveConnected = useLiveStore((s) => s.connected)
   const envKey = getAngelApiKey()
   const [apiKey, setApiKey] = useState(envKey)
   const [clientCode, setClientCode] = useState(existing?.clientCode ?? '')
   const [password, setPassword] = useState('')
   const [totp, setTotp] = useState('')
-  const [connectedAs, setConnectedAs] = useState(existing ? existing.profileName || existing.clientCode : '')
+  // Only treat as connected after a successful sign-in in this visit (or a liveStore session that still works).
+  const [connectedAs, setConnectedAs] = useState(() =>
+    liveConnected && existing ? existing.profileName || existing.clientCode : '',
+  )
+  const lastAccount = existing?.profileName || existing?.clientCode || ''
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -64,10 +68,12 @@ export function Onboarding() {
     setPassword('')
     setTotp('')
     setConnectedAs(name)
-    setAngelConnected(true)
+    markAngelConnected(true)
     setBusy(false)
     restartFeed()
     await refreshAll()
+    // refreshAll can clear connected if Angel rejects the token; force the UI to match this login.
+    if (readAngelSession()?.jwtToken) markAngelConnected(true)
   }
 
   async function finish() {
@@ -107,7 +113,7 @@ export function Onboarding() {
         {connectedAs ? (
           <div className="space-y-4">
             <Notice tone="ok" title={`Signed in as ${connectedAs}`}>
-              Live prices and your portfolio are now available.
+              Angel One is connected. Overview and the header should show “Angel One”. You can continue.
             </Notice>
             <Button size="sm" onClick={() => setConnectedAs('')}>
               Sign in with a different account
@@ -121,6 +127,11 @@ export function Onboarding() {
               if (canConnect && !busy) void connectAngel()
             }}
           >
+            {lastAccount && !connectedAs ? (
+              <Notice tone="warn" title={`Last account: ${lastAccount}`}>
+                Angel One sessions expire daily. Enter your PIN and authenticator code again.
+              </Notice>
+            ) : null}
             {!envKey ? (
               <Field label="SmartAPI key" hint="Find it under My Apps at smartapi.angelone.in">
                 <input

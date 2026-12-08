@@ -8,6 +8,7 @@ import { useLiveStore } from '@/store/liveStore'
 import { loadSettingsFromSupabase } from '@/lib/supabaseSync'
 import { readAngelSession } from '@/lib/angel'
 import { scheduleSync, startFeed } from '@/lib/stream/feed'
+import { markAngelConnected } from '@/store/liveStore'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
 import { CommandPalette } from './CommandPalette'
@@ -15,15 +16,7 @@ import { MobileNav } from './MobileNav'
 import { MobileDrawer } from './MobileDrawer'
 
 export function AppShell() {
-  const {
-    theme,
-    onboarded,
-    setTheme,
-    setDensity,
-    setTradeMode,
-    setRisk,
-    setAngelConnected,
-  } = useAppStore()
+  const { theme, onboarded, setTheme, setDensity, setTradeMode, setRisk } = useAppStore()
   const refreshAll = useLiveStore((s) => s.refreshAll)
   const location = useLocation()
   const navigate = useNavigate()
@@ -38,7 +31,7 @@ export function AppShell() {
       scheduleSync(0)
     })
     const session = readAngelSession()
-    setAngelConnected(Boolean(session?.jwtToken))
+    markAngelConnected(Boolean(session?.jwtToken))
     refreshAll()
     startFeed()
     const visible = () => document.visibilityState === 'visible'
@@ -57,7 +50,7 @@ export function AppShell() {
       clearInterval(portfolioTimer)
       clearInterval(newsTimer)
     }
-  }, [refreshAll, setAngelConnected])
+  }, [refreshAll])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -103,7 +96,7 @@ export function AppShell() {
         })
       }
     })
-  }, [setAngelConnected, setTheme, setDensity, setTradeMode, setRisk])
+  }, [setTheme, setDensity, setTradeMode, setRisk])
 
   if (!onboarded && location.pathname !== '/onboarding') {
     return <Navigate to="/onboarding" replace />

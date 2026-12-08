@@ -17,7 +17,8 @@ export function ConnectNotice({ message }: { message?: string }) {
         </Button>
       }
     >
-      {message ?? 'Live prices are streaming. Connect your Angel One account to see your portfolio and place real orders.'}
+      {message ??
+        'Live market prices still stream without login. Connect Angel One for your portfolio, funds and live orders. Sessions expire daily — use Connect again each morning.'}
     </Notice>
   )
 }

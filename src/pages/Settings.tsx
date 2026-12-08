@@ -7,6 +7,7 @@ import { useLiveStore } from '@/store/liveStore'
 import { supabaseConfigured } from '@/lib/supabase'
 import { clearAngelSession, readAngelSession } from '@/lib/angel'
 import { restartFeed } from '@/lib/stream/feed'
+import { markAngelConnected } from '@/store/liveStore'
 import { pingSupabase, syncSettingsToSupabase } from '@/lib/supabaseSync'
 import { downloadFile } from '@/lib/hooks'
 import { useAlertStore } from '@/store/alertStore'
@@ -39,7 +40,7 @@ function Toggle({
 
 export function Settings() {
   const navigate = useNavigate()
-  const { theme, setTheme, density, tradeMode, setTradeMode, risk, setRisk, setOnboarded, angelConnected, setAngelConnected } =
+  const { theme, setTheme, density, tradeMode, setTradeMode, risk, setRisk, setOnboarded, angelConnected } =
     useAppStore()
   const connected = useLiveStore((s) => s.connected)
   const session = readAngelSession()
@@ -62,10 +63,9 @@ export function Settings() {
   function signOut() {
     if (!window.confirm('Sign out of Angel One on this device?')) return
     clearAngelSession()
-    setAngelConnected(false)
+    markAngelConnected(false)
     restartFeed()
     useLiveStore.setState({
-      connected: false,
       quotes: [],
       indices: [],
       positions: [],

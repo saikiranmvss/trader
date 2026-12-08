@@ -9,17 +9,17 @@ import {
   apiRms,
   apiTrades,
 } from '@/lib/api'
-import { jwtFromSession, readAngelSession, saveAngelSession } from '@/lib/angel'
+import { clearAngelSession, jwtFromSession, readAngelSession, saveAngelSession } from '@/lib/angel'
 import { bySymbol } from '@/lib/instruments'
 import { analyzeNews } from '@/lib/newsIntel'
 import { isGlobal, yahooSpark, type YahooSnap } from '@/lib/yahoo'
 import type { StreamStatus } from '@/lib/stream/angelStream'
 import type { NewsItem, RawNews } from '@/types/market'
 import { useAlertStore } from './alertStore'
+import { useAppStore } from './appStore'
 import { isPaperOrderLive, paperPositions, usePaperStore } from './paperStore'
 import { toast } from './toastStore'
 import { useWatchStore } from './watchStore'
-import { useAppStore } from './appStore'
 
 export type DepthLevel = { price: number; quantity: number; orders: number }
 
@@ -233,6 +233,20 @@ function isSessionError(msg: string) {
   return /invalid token|token expired|AG8001|AG8002|AB1010|unauthor/i.test(msg)
 }
 
+/** Keep header, Overview banner, Settings and onboarding in sync. */
+export function markAngelConnected(on: boolean, detail = '') {
+  useAppStore.getState().setAngelConnected(on)
+  useLiveStore.setState({
+    connected: on,
+    lastError: on ? '' : detail || useLiveStore.getState().lastError,
+  })
+}
+
+function expireAngelSession(message: string) {
+  clearAngelSession()
+  markAngelConnected(false, message)
+}
+
 function deriveLists(quoteMap: Record<string, LiveQuote>) {
   const w = useWatchStore.getState()
   const list = w.lists.find((l) => l.id === w.activeId) ?? w.lists[0]
@@ -322,17 +336,19 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         ;({ rows, error } = await apiQuotesBatched(jwtFromSession(), angelItems))
       }
       if (!rows.length && error) {
-        set({
-          lastError: isSessionError(error) ? 'Your Angel One session has expired. Reconnect to continue.' : error,
-          connected: !isSessionError(error),
-        })
+        if (isSessionError(error)) {
+          expireAngelSession('Your Angel One session has expired. Reconnect to continue.')
+        } else {
+          // Quote failure must not flip the header to “Not connected” while the login is still valid.
+          set({ lastError: error })
+        }
       }
       const byToken = new Map(angelItems.map((i) => [`${i.exchange}:${i.token}`, i.symbol]))
       for (const row of rows) {
         const sym = byToken.get(`${row.exchange}:${row.symbolToken}`)
         if (sym) mapped.push(mapQuote(sym, row))
       }
-      if (rows.length) set({ connected: true, lastError: '' })
+      if (rows.length) markAngelConnected(true)
     }
 
     const have = new Set(mapped.map((q) => q.symbol))
@@ -447,7 +463,8 @@ export const useLiveStore = create<LiveState>((set, get) => ({
 
   refreshAll: async () => {
     const jwt = jwtFromSession()
-    set({ loading: true, connected: Boolean(jwt) })
+    set({ loading: true })
+    markAngelConnected(Boolean(jwt))
     try {
       const news = get().refreshNews()
       if (jwt) await get().refreshPortfolio()
