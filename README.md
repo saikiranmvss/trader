@@ -24,12 +24,16 @@ npm run migrate
 npm run deploy
 ```
 
-## Accounts
+## Accounts & admin
 
 1. Create / log in with email (Supabase Auth) — syncs watchlists, alerts, journal, paper, settings
 2. Connect Angel One (PIN + TOTP) on each device for the trading day — tokens stay device-local
-3. Run `supabase/migrations/001_user_data.sql` in the Supabase SQL editor if upgrading an existing project
-4. Enable **Email** provider in Supabase Auth (confirm email optional)
+3. Run migrations (`npm run migrate`) and seed admin (`npm run seed:admin:sql`)
+4. Enable **Email** provider in Supabase Auth
+5. Pre-created admin: `admin@cloudteor.com` / `TraderAdmin!2026` (change after login)
+6. Admin console at `/admin` — needs Pages secret `SUPABASE_SERVICE_ROLE_KEY` for manage APIs
+
+See [docs/11-accounts-and-admin.md](./docs/11-accounts-and-admin.md).
 
 ## Onboarding (required for live broker data)
 
