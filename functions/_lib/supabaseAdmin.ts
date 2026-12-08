@@ -37,10 +37,21 @@ export function supabaseUrl(env: AdminEnv) {
   return env.SUPABASE_URL || env.VITE_SUPABASE_URL || ''
 }
 
+export function adminEnvStatus(env: AdminEnv) {
+  const url = supabaseUrl(env).trim()
+  const key = (env.SUPABASE_SERVICE_ROLE_KEY || '').trim()
+  return {
+    hasUrl: Boolean(url) && !url.includes('YOUR_PROJECT'),
+    hasServiceRoleKey: Boolean(key),
+    urlLooksValid: /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(url.replace(/\/$/, '')),
+  }
+}
+
 export function adminClient(env: AdminEnv): SupabaseClient | null {
-  const url = supabaseUrl(env)
-  const key = env.SUPABASE_SERVICE_ROLE_KEY || ''
-  if (!url || !key || url.includes('YOUR_PROJECT')) return null
+  const status = adminEnvStatus(env)
+  if (!status.hasUrl || !status.hasServiceRoleKey) return null
+  const url = supabaseUrl(env).trim().replace(/\/$/, '')
+  const key = (env.SUPABASE_SERVICE_ROLE_KEY || '').trim()
   return createClient(url, key, {
     auth: { autoRefreshToken: false, persistSession: false },
   })
@@ -50,6 +61,7 @@ export async function requireAdmin(
   request: Request,
   env: AdminEnv,
 ): Promise<{ ok: true; admin: User; supabase: SupabaseClient } | { ok: false; response: Response }> {
+  const status = adminEnvStatus(env)
   const supabase = adminClient(env)
   if (!supabase) {
     return {
@@ -58,7 +70,13 @@ export async function requireAdmin(
         {
           ok: false,
           message:
-            'Admin API not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY as Cloudflare Pages secrets.',
+            'Admin API not configured on this deploy. Set SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY, then redeploy.',
+          diagnostics: status,
+          hint: status.hasUrl && !status.urlLooksValid
+            ? 'SUPABASE_URL should be https://YOUR_REF.supabase.co (Project Settings → API → Project URL).'
+            : !status.hasServiceRoleKey
+              ? 'SUPABASE_SERVICE_ROLE_KEY is missing on this deployment.'
+              : 'Redeploy after adding secrets: npm run deploy',
         },
         503,
       ),
